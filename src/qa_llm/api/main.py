@@ -1,0 +1,92 @@
+# src/qa_llm_assistant/api/main.py
+
+from fastapi import FastAPI, UploadFile, File, Form
+from typing import List
+import os
+
+from qa_llm.core.workflow.qa_graph import graph
+from qa_llm.core.repository.testcase_repository import TestCaseRepository
+from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
+
+
+repository = TestCaseRepository()
+summary_generator = RequirementSummaryGenerator()
+
+app = FastAPI(
+    title="QA LLM Assistant API",
+    version="0.1.0"
+)
+
+UPLOAD_DIR = "uploaded_docs"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+@app.get("/")
+def root():
+    return {"message": "QA LLM Assistant API running"}
+
+# ------------------------------------------------
+# Summary 생성 
+# ------------------------------------------------
+
+@app.post("/qa/summary")
+async def generate_summary(
+    requirement: str = Form(...)
+):
+
+    summary = summary_generator.generate(requirement)
+
+    return {
+        "summary": summary
+    }
+
+# ------------------------------------------------
+# TestCase 생성
+# ------------------------------------------------
+@app.post("/qa/generate")
+async def generate_testcases(
+    requirement: str = Form(...),
+    requirement_id: str = Form(...),
+    summary: str = Form(...),
+    files: List[UploadFile] = File(None)
+):
+
+    saved_files = []
+
+    # 파일 저장
+    if files:
+        for file in files:
+
+            file_path = os.path.join(UPLOAD_DIR, file.filename)
+
+            with open(file_path, "wb") as f:
+                f.write(await file.read())
+
+            saved_files.append(file_path)
+
+    result = graph.invoke({
+        "requirement": requirement,
+        "requirement_id": requirement_id,
+        "summary": summary,
+        "files": saved_files
+    })
+
+    testcases = result.get("testcases", [])
+
+    return {
+        "testcases": [
+            tc.model_dump() if hasattr(tc, "model_dump") else tc
+            for tc in testcases
+        ]
+    }
+
+
+
+# draft save endpoint
+@app.post("/draft/save")
+def save_draft(testcase: TestCase):
+
+    repository.save_draft(testcase)
+
+    return {"status": "saved"}
