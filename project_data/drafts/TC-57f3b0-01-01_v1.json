@@ -1,0 +1,17 @@
+{
+  "testcase_id": "TC-57f3b0-01-01",
+  "requirement_id": "REQ-57f3b0",
+  "scenario_id": "SCN-57f3b0-01",
+  "feature": "로그인",
+  "priority": "High",
+  "title": "정상 로그인 검증",
+  "description": "올바른 아이디와 비밀번호를 입력하여 정상적으로 로그인되는지 확인한다.",
+  "steps": [
+    "로그인 페이지로 이동한다",
+    "등록된 아이디를 입력한다",
+    "등록된 비밀번호를 입력한다",
+    "로그인 버튼을 클릭한다"
+  ],
+  "test_data": "등록된 아이디와 비밀번호",
+  "expected_result": "로그인이 성공하고 메인 페이지로 이동한다"
+}
