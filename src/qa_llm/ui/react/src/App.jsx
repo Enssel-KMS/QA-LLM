@@ -1,121 +1,145 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { useState } from "react";
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [input, setInput] = useState("");
+  const [result, setResult] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const handleGenerate = async () => {
+    if (!input.trim()) {
+      alert("요구사항을 입력하세요");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setErrorMsg("");
+      setResult([]);
+
+      const formData = new FormData();
+      formData.append("requirement", input);
+      formData.append("requirement_id", "REQ-001");
+      formData.append("summary", "테스트 요약");
+
+      const res = await fetch("/api/qa/generate", {
+        method: "POST",
+        body: formData,
+      });
+
+      // 🔥 JSON 파싱 안전 처리 (핵심)
+      let data;
+      let text;
+
+      try {
+        text = await res.text();
+        data = text ? JSON.parse(text) : {};
+      } catch (e) {
+        throw new Error(text || "서버 응답 파싱 실패");
+      }
+
+      // 🔥 HTTP 에러 처리
+      if (!res.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+
+      console.log("응답:", data);
+
+      // 🔥 안전하게 결과 처리
+      setResult(Array.isArray(data.testcases) ? data.testcases : []);
+
+      // 🔥 fallback 에러 메시지
+      if (data.error) {
+        setErrorMsg(data.error);
+      }
+
+    } catch (err) {
+      console.error("에러:", err);
+      setErrorMsg(err.message || "요청 실패");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div style={{ padding: "40px", fontFamily: "sans-serif" }}>
+      <h1>QA LLM 테스트</h1>
 
-      <div className="ticks"></div>
+      {/* 입력창 */}
+      <textarea
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="요구사항 입력 (예: 로그인 3회 실패 시 계정 잠금)"
+        style={{
+          width: "100%",
+          height: "150px",
+          fontSize: "16px",
+          padding: "10px",
+          marginBottom: "20px",
+        }}
+      />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {/* 버튼 */}
+      <button
+        onClick={handleGenerate}
+        disabled={loading}
+        style={{
+          padding: "10px 20px",
+          fontSize: "16px",
+          cursor: "pointer",
+        }}
+      >
+        {loading ? "생성 중..." : "생성"}
+      </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {/* 에러 메시지 */}
+      {errorMsg && (
+        <div style={{ color: "red", marginTop: "20px" }}>
+          ⚠️ {errorMsg}
+        </div>
+      )}
+
+      {/* 결과 영역 */}
+      <div style={{ marginTop: "30px" }}>
+        {loading && <p>⏳ LLM 생성 중...</p>}
+
+        {result.length === 0 && !loading && !errorMsg && (
+          <p>결과가 없습니다</p>
+        )}
+
+        {result.map((item, idx) => (
+          <div
+            key={idx}
+            style={{
+              border: "1px solid #ddd",
+              padding: "15px",
+              marginBottom: "10px",
+              borderRadius: "8px",
+              background: "#fafafa",
+            }}
+          >
+            <h3>{item.title || "제목 없음"}</h3>
+
+            <p>
+              <b>시나리오:</b> {item.scenario || "-"}
+            </p>
+
+            {item.steps && Array.isArray(item.steps) && (
+              <p>
+                <b>Steps:</b> {item.steps.join(" → ")}
+              </p>
+            )}
+
+            {item.expected_result && (
+              <p>
+                <b>Expected:</b> {item.expected_result}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
-export default App
+export default App;

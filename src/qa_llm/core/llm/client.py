@@ -1,94 +1,93 @@
-import requests
-
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import torch
+import json
+import os
+from pathlib import Path
 
 class LLMClient:
     def __init__(
         self,
-        model: str = "Qwen3.5-27B-GPTQ-Int4",
-        base_url: str = "http://localhost:8001",
-        *,
-        api_key: str = "local",
-        temperature: float = 0.2,
+        model="qwen2.5-14b",
+        temperature: float = 0.1,
         top_p: float = 0.9,
-        num_predict: int = 2048,
-        seed: int | None = 42,
+        max_tokens: int = 1024,
     ):
-        self.model = model
-        self.url = f"{base_url}/v1/chat/completions"
-        
-        self.headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
+        # 프로젝트 루트 기준 models 경로 생성
+        base_dir = Path(__file__).resolve().parents[4]
 
-        self.options = {
-            "temperature": temperature,
-            "top_p": top_p,
-            "max_tokens": num_predict,
-        }
+        self.model_path = base_dir / "models" / model
 
-        if seed is not None:
-            self.options["seed"] = seed
+        self.temperature = temperature
+        self.top_p = top_p
+        self.max_tokens = max_tokens
 
+        self.tokenizer = None
+        self.model = None
 
-    def generate(self, prompt: str, timeout: int = 300, num_predict: int | None = None) -> str:
+    def load_model(self): # 모델을 gpu에 올리는 단계 
+        if self.model is not None: # 이미 모델이 있으면 다시 로딩하지 않음 
+            return
 
-        options = self.options.copy()
+        print(f"모델 로딩 중... ({self.model_path})")
 
-        if num_predict is not None:
-            options["max_tokens"] = num_predict
+        model_path_str = str(self.model_path) # 문자열로 변환 
 
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "response_format": {"type": "json_object"},
-            "extra_body": {
-                "reasoning": False
-            },
-            **options
-        }
+        self.tokenizer = AutoTokenizer.from_pretrained( # 텍스트 -> 토큰 변환기 로딩) 
+            model_path_str,
+            trust_remote_code=True,
+            local_files_only=True # 로컬에서만 로딩 
+        )
 
+        self.model = AutoModelForCausalLM.from_pretrained(  # 모델 weight + 구조를 메모리에 올림
+            model_path_str,
+            torch_dtype=torch.float16,
+            device_map="cuda",
+            trust_remote_code=True,
+            local_files_only=True
+        )
+
+        print("모델 로딩 완료")
+
+    def generate(
+        self,
+        prompt: str,
+        timeout: int | None = None,
+        num_predict: int | None = None
+    ) -> str:
+        self.load_model() # 모델 준비 
+
+        inputs = self.tokenizer(prompt, return_tensors="pt") # 텍스트 -> 숫자 
+
+        device = next(self.model.parameters()).device
+        inputs = {k: v.to(device) for k, v in inputs.items()}
+
+        max_tokens = num_predict if num_predict is not None else self.max_tokens # 출력 길이 제어
+
+        with torch.no_grad(): # inference 전용
+            outputs = self.model.generate(
+                **inputs,
+                max_new_tokens=max_tokens,
+                temperature=self.temperature,
+                top_p=self.top_p,
+                do_sample=False
+            )
+
+        text = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+        generated_text = text[len(prompt):].strip()
+
+        return generated_text
+
+    def generate_json(self, prompt: str) -> dict | None: # LLM 출력을 -> json으로 변환 
+        text = self.generate(prompt)
+        return self.safe_parse(text)
+
+    @staticmethod
+    def safe_parse(text: str):
         try:
-            response = requests.post(
-                self.url,
-                headers=self.headers,
-                json=payload,
-                timeout=timeout
-            )
-
-            response.raise_for_status()
-
-            result = response.json()
-
-            return result["choices"][0]["message"]["content"]
-
-        except requests.exceptions.ConnectionError:
-            raise RuntimeError(
-                "vLLM 서버에 연결할 수 없습니다. "
-                "먼저 vLLM 서버가 실행 중인지 확인하세요."
-            )
-
-        except requests.exceptions.Timeout:
-            raise RuntimeError("vLLM 호출 타임아웃: 모델 응답이 지연되고 있습니다.")
-
+            start = text.find("{")
+            end = text.rfind("}") + 1
+            return json.loads(text[start:end])
         except Exception as e:
-            raise RuntimeError(f"vLLM 호출 실패: {str(e)}")
-
-
-    def get_generation_config(self) -> dict:
-        return {
-            "model": self.model,
-            "url": self.url,
-            "options": self.options
-        }
-
-if __name__ == "__main__":
-    llm = LLMClient()
-
-    prompt = "연결 테스트"
-
-    result = llm.generate(prompt)
-
-    print(result)
+            print("❌ JSON 파싱 실패:", e)
+            return None

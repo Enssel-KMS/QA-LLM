@@ -1,12 +1,12 @@
 import os
 
-from qa_llm.core.llm.client import LLMClient
+from qa_llm.core.llm.singleton import llm_client
 
 
 class RequirementSummaryGenerator:
 
     def __init__(self):
-        self.client = LLMClient()
+        self.client = llm_client
         self.prompt_template = self._load_prompt_template()
 
     def _load_prompt_template(self) -> str:
