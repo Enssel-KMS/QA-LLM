@@ -9,7 +9,6 @@ from qa_llm.core.workflow.qa_graph import graph
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.testcase import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
-from qa_llm.core.llm.singleton import llm_client
 
 
 repository = TestCaseRepository()
@@ -19,11 +18,6 @@ app = FastAPI(
     title="QA LLM Assistant API",
     version="0.1.0"
 )
-
-@app.on_event("startup")
-def startup_event():
-    print("서버 시작 - 모델 미리 로딩")
-    llm_client.load_model()
 
 app.add_middleware(
     CORSMiddleware,
