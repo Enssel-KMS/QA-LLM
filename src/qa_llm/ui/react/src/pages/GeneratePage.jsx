@@ -4,6 +4,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
 import { generateTestcase } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
+import ApiSpecModal from "../widgets/ApiSpecModal";
 
 // ── 아이콘 ───────────────────────────────────────────────
 function FileIcon({ size = 16 }) {
@@ -148,13 +149,17 @@ export default function GeneratePage() {
   const { isMobile, windowWidth } = useOutletContext();
   const { requirement, setRequirement } = useQaStore();
   const [files, setFiles]         = useState([]);
+  const [apiSpecs, setApiSpecs]   = useState([]);   // { files, text }[]
   const [messages, setMessages]   = useState([]);
   const [processResult, setProcessResult] = useState(null);
   const [isGenerating, setIsGenerating]   = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showApiModal, setShowApiModal]     = useState(false);
 
-  const fileInputRef   = useRef(null);
-  const textareaRef    = useRef(null);
-  const messagesEndRef = useRef(null);
+  const fileInputRef    = useRef(null);
+  const attachBtnRef    = useRef(null);
+  const textareaRef     = useRef(null);
+  const messagesEndRef  = useRef(null);
 
   // 오른쪽 프로세스 패널: 1100px 이상에서만 표시
   const showProcessPanel = windowWidth >= 1100;
@@ -182,6 +187,25 @@ export default function GeneratePage() {
   };
 
   const removeFile = (idx) => setFiles((prev) => prev.filter((_, i) => i !== idx));
+  const removeApiSpec = (idx) => setApiSpecs((prev) => prev.filter((_, i) => i !== idx));
+
+  const handleApiSpecAdd = ({ files: specFiles, text }) => {
+    if (specFiles.length > 0 || text) {
+      setApiSpecs((prev) => [...prev, { files: specFiles, text }]);
+    }
+  };
+
+  // 첨부 메뉴 외부 클릭 닫기
+  useEffect(() => {
+    if (!showAttachMenu) return;
+    const handler = (e) => {
+      if (attachBtnRef.current && !attachBtnRef.current.contains(e.target)) {
+        setShowAttachMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [showAttachMenu]);
 
   // 채팅 전송: 요구사항 기록만 (API 미호출)
   const handleSend = () => {
@@ -369,6 +393,65 @@ export default function GeneratePage() {
                   </div>
                 )}
 
+                {/* API 명세서 Context 카드 */}
+                {apiSpecs.length > 0 && (
+                  <div style={{
+                    width: "100%", maxWidth: 720,
+                    background: "#f5f3ff",
+                    border: "1px solid #c4b5fd",
+                    borderRadius: 12,
+                    padding: "14px 20px",
+                    marginBottom: 20,
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6d28d9" strokeWidth="2">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <path d="M8 12h8M12 8v8" />
+                      </svg>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: "#6d28d9" }}>API 명세서</span>
+                    </div>
+                    {apiSpecs.map((spec, i) => (
+                      <div key={i} style={{
+                        background: "#fff", borderRadius: 8, padding: "8px 12px",
+                        marginBottom: i < apiSpecs.length - 1 ? 6 : 0,
+                        border: "1px solid #ddd6fe",
+                      }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 }}>
+                            {spec.files.map((f, fi) => (
+                              <div key={fi} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <span style={{ color: "#7c3aed", flexShrink: 0 }}><FileIcon size={13} /></span>
+                                <span style={{ fontSize: 13, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+                              </div>
+                            ))}
+                            {spec.text && (
+                              <div style={{ fontSize: 12, color: "#6b7280", fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {spec.text.slice(0, 60)}{spec.text.length > 60 ? "..." : ""}
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: 8 }}>
+                            <span style={{
+                              fontSize: 11, color: "#059669", background: "#d1fae5",
+                              padding: "3px 10px", borderRadius: 12, fontWeight: 500,
+                              display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap",
+                            }}>
+                              <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                                <path d="M2 6l3 3 5-5" stroke="#059669" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                              완료
+                            </span>
+                            <button onClick={() => removeApiSpec(i)} style={{
+                              background: "none", border: "none", cursor: "pointer",
+                              color: "#9ca3af", fontSize: 17, lineHeight: 1, padding: "0 2px",
+                            }}>×</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
               </div>
             ) : (
               <div style={{ maxWidth: chatMaxWidth, margin: "0 auto", paddingBottom: 12, width: "100%" }}>
@@ -410,19 +493,70 @@ export default function GeneratePage() {
                 display: "flex", alignItems: "center", justifyContent: "space-between",
                 padding: "6px 10px 10px",
               }}>
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  title="파일 첨부"
-                  style={{
-                    background: "none", border: "1px solid #e5e7eb", borderRadius: 8,
-                    padding: "6px 10px", cursor: "pointer", color: "#6b7280",
-                    display: "flex", alignItems: "center", transition: "all 0.15s",
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#6b7280"; }}
-                >
-                  <UploadIcon />
-                </button>
+                {/* 첨부 버튼 + 드롭다운 */}
+                <div ref={attachBtnRef} style={{ position: "relative" }}>
+                  <button
+                    onClick={() => setShowAttachMenu((v) => !v)}
+                    title="첨부"
+                    style={{
+                      background: "none", border: "1px solid #e5e7eb", borderRadius: 8,
+                      padding: "6px 10px", cursor: "pointer", color: "#6b7280",
+                      display: "flex", alignItems: "center", transition: "all 0.15s",
+                      borderColor: showAttachMenu ? "#3b82f6" : "#e5e7eb",
+                      color: showAttachMenu ? "#3b82f6" : "#6b7280",
+                    }}
+                    onMouseEnter={(e) => { if (!showAttachMenu) { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}}
+                    onMouseLeave={(e) => { if (!showAttachMenu) { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#6b7280"; }}}
+                  >
+                    <UploadIcon />
+                  </button>
+
+                  {/* 드롭다운 메뉴 */}
+                  {showAttachMenu && (
+                    <div style={{
+                      position: "absolute", bottom: "calc(100% + 8px)", left: 0,
+                      background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
+                      boxShadow: "0 4px 16px rgba(0,0,0,0.12)",
+                      minWidth: 180, zIndex: 100, overflow: "hidden",
+                    }}>
+                      <button
+                        onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
+                        style={{
+                          width: "100%", background: "none", border: "none",
+                          padding: "11px 16px", cursor: "pointer", textAlign: "left",
+                          fontSize: 14, color: "#374151",
+                          display: "flex", alignItems: "center", gap: 10,
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = "#f9fafb"}
+                        onMouseLeave={(e) => e.currentTarget.style.background = "none"}
+                      >
+                        <span style={{ color: "#6b7280" }}><FileIcon size={15} /></span>
+                        파일 첨부
+                      </button>
+                      <div style={{ height: 1, background: "#f3f4f6", margin: "0 8px" }} />
+                      <button
+                        onClick={() => { setShowAttachMenu(false); setShowApiModal(true); }}
+                        style={{
+                          width: "100%", background: "none", border: "none",
+                          padding: "11px 16px", cursor: "pointer", textAlign: "left",
+                          fontSize: 14, color: "#374151",
+                          display: "flex", alignItems: "center", gap: 10,
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = "#f9fafb"}
+                        onMouseLeave={(e) => e.currentTarget.style.background = "none"}
+                      >
+                        <span style={{ color: "#6b7280" }}>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <rect x="3" y="3" width="18" height="18" rx="3" />
+                            <path d="M8 12h8M12 8v8" />
+                          </svg>
+                        </span>
+                        API 명세서 추가하기
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <input
                   ref={fileInputRef}
                   type="file" multiple
@@ -463,6 +597,14 @@ export default function GeneratePage() {
           />
         )}
       </div>
+
+      {/* API 명세서 모달 */}
+      {showApiModal && (
+        <ApiSpecModal
+          onClose={() => setShowApiModal(false)}
+          onAdd={handleApiSpecAdd}
+        />
+      )}
     </div>
   );
 }
