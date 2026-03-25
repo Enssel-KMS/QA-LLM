@@ -1,12 +1,13 @@
 import { NavLink } from "react-router-dom";
+import { useState } from "react";
 
 const NAV_ITEMS = [
   {
     to: "/generate",
     label: "테스트케이스 생성",
     icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2 C12 2 11 7 9 9 C7 11 2 12 2 12 C2 12 7 13 9 15 C11 17 12 22 12 22 C12 22 13 17 15 15 C17 13 22 12 22 12 C22 12 17 11 15 9 C13 7 12 2 12 2 Z" />
       </svg>
     ),
   },
@@ -34,75 +35,6 @@ const NAV_ITEMS = [
   },
 ];
 
-const styles = {
-  sidebar: {
-    width: "200px",
-    minWidth: "200px",
-    height: "100vh",
-    backgroundColor: "#ffffff",
-    borderRight: "1px solid #e5e7eb",
-    display: "flex",
-    flexDirection: "column",
-    fontFamily: "'Pretendard', 'Noto Sans KR', sans-serif",
-  },
-  logoArea: {
-    padding: "20px 16px 16px",
-    borderBottom: "1px solid #e5e7eb",
-  },
-  logoInner: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-  },
-  logoIcon: {
-    width: "36px",
-    height: "36px",
-    backgroundColor: "#5b21b6",
-    borderRadius: "8px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  appName: {
-    color: "#111827",
-    fontWeight: "700",
-    fontSize: "15px",
-    lineHeight: "1.2",
-  },
-  appVersion: {
-    color: "#9ca3af",
-    fontSize: "11px",
-    marginTop: "2px",
-  },
-  nav: {
-    flex: 1,
-    padding: "12px 8px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    overflowY: "auto",
-  },
-  statusBar: {
-    padding: "12px 16px",
-    borderTop: "1px solid #e5e7eb",
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-  },
-  statusDot: {
-    width: "6px",
-    height: "6px",
-    borderRadius: "50%",
-    backgroundColor: "#10b981",
-    flexShrink: 0,
-  },
-  statusText: {
-    color: "#9ca3af",
-    fontSize: "11px",
-  },
-};
-
 const linkBase = {
   display: "flex",
   alignItems: "center",
@@ -118,47 +50,113 @@ const linkBase = {
 
 const linkActive = {
   ...linkBase,
-  backgroundColor: "#ede9fe",
-  color: "#5b21b6",
-  fontWeight: "500",
+  backgroundColor: "#dbeafe",
+  color: "#1d4ed8",
+  fontWeight: "600",
 };
 
-export default function Sidebar() {
+function NavItem({ to, label, icon, isMobile, onClose }) {
+  const [hovered, setHovered] = useState(false);
   return (
-    <div style={styles.sidebar}>
-      {/* 로고 */}
-      <div style={styles.logoArea}>
-        <div style={styles.logoInner}>
-          <div style={styles.logoIcon}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white" stroke="none">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+    <NavLink
+      to={to}
+      onClick={isMobile ? onClose : undefined}
+      style={({ isActive }) => {
+        if (isActive) return linkActive;
+        return { ...linkBase, ...(hovered ? { backgroundColor: "#eff6ff", color: "#1d4ed8" } : {}) };
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {icon}
+      <span>{label}</span>
+    </NavLink>
+  );
+}
+
+export default function Sidebar({ isMobile, onClose }) {
+  return (
+    <div style={{
+      width: "200px",
+      minWidth: "200px",
+      height: "100vh",
+      backgroundColor: "#ffffff",
+      borderRight: "1px solid #e5e7eb",
+      display: "flex",
+      flexDirection: "column",
+      fontFamily: "'Pretendard', 'Noto Sans KR', sans-serif",
+      boxShadow: isMobile ? "4px 0 16px rgba(0,0,0,0.12)" : "none",
+    }}>
+
+      {/* 로고 + 모바일 닫기 버튼 */}
+      <div style={{
+        padding: "20px 16px 16px",
+        borderBottom: "1px solid #e5e7eb",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div style={{
+            width: "38px", height: "38px",
+            background: "linear-gradient(135deg, #7c3aed, #6366f1)",
+            borderRadius: "50%",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            flexShrink: 0,
+            boxShadow: "0 2px 8px rgba(99,102,241,0.35)",
+          }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
+              <path d="M12 2 C12 2 11 7 9 9 C7 11 2 12 2 12 C2 12 7 13 9 15 C11 17 12 22 12 22 C12 22 13 17 15 15 C17 13 22 12 22 12 C22 12 17 11 15 9 C13 7 12 2 12 2 Z" />
             </svg>
           </div>
-          <div>
-            <div style={styles.appName}>QA-LLM</div>
-            <div style={styles.appVersion}>v1.2.0</div>
-          </div>
+          <div style={{ color: "#111827", fontWeight: "700", fontSize: "15px" }}>QA-LLM</div>
         </div>
+
+        {/* 모바일 닫기 버튼 */}
+        {isMobile && (
+          <button
+            onClick={onClose}
+            style={{
+              background: "none", border: "none", cursor: "pointer",
+              padding: 4, color: "#9ca3af", display: "flex",
+              alignItems: "center", justifyContent: "center",
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* 내비게이션 */}
-      <nav style={styles.nav}>
+      <nav style={{
+        flex: 1,
+        padding: "12px 8px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "2px",
+        overflowY: "auto",
+      }}>
         {NAV_ITEMS.map(({ to, label, icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            style={({ isActive }) => (isActive ? linkActive : linkBase)}
-          >
-            {icon}
-            <span>{label}</span>
-          </NavLink>
+          <NavItem key={to} to={to} label={label} icon={icon} isMobile={isMobile} onClose={onClose} />
         ))}
       </nav>
 
       {/* 상태 바 */}
-      <div style={styles.statusBar}>
-        <div style={styles.statusDot} />
-        <span style={styles.statusText}>로컬 실행 중 • AI 엔진 활성</span>
+      <div style={{
+        padding: "12px 16px 16px",
+        borderTop: "1px solid #e5e7eb",
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+      }}>
+        <div style={{
+          width: "6px", height: "6px", borderRadius: "50%",
+          backgroundColor: "#10b981", flexShrink: 0,
+        }} />
+        <span style={{ color: "#9ca3af", fontSize: "11px" }}>로컬 실행 중 • AI 엔진 활성</span>
       </div>
     </div>
   );

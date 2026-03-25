@@ -1,15 +1,11 @@
 // pages/GeneratePage.jsx
 import { useRef, useState, useEffect } from "react";
+import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
 import { generateTestcase } from "../features/qa/api";
+import ProcessPanel from "../widgets/ProcessPanel";
 
-const EXAMPLE_PROMPTS = [
-  "로그인 기능 테스트케이스 생성",
-  "회원가입 예외 케이스 포함",
-  "결제 프로세스 정상/예외 시나리오",
-  "API 토큰 인증 테스트케이스",
-];
-
+// ── 아이콘 ───────────────────────────────────────────────
 function FileIcon({ size = 16 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -18,15 +14,13 @@ function FileIcon({ size = 16 }) {
     </svg>
   );
 }
-
-function SparkleIcon() {
+function SparkleIcon({ size = 22 }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
-      <path d="M12 2L9.5 9.5 2 12l7.5 2.5L12 22l2.5-7.5L22 12l-7.5-2.5z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="white">
+      <path d="M12 2 C12 2 11 7 9 9 C7 11 2 12 2 12 C2 12 7 13 9 15 C11 17 12 22 12 22 C12 22 13 17 15 15 C17 13 22 12 22 12 C22 12 17 11 15 9 C13 7 12 2 12 2 Z" />
     </svg>
   );
 }
-
 function SendIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -35,7 +29,6 @@ function SendIcon() {
     </svg>
   );
 }
-
 function UploadIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -45,12 +38,12 @@ function UploadIcon() {
     </svg>
   );
 }
-
+// ── 테스트케이스 카드 ─────────────────────────────────────
 function TestCaseCard({ tc }) {
   const priorityStyle = {
-    HIGH: { bg: "#fee2e2", color: "#dc2626" },
+    HIGH:   { bg: "#fee2e2", color: "#dc2626" },
     MEDIUM: { bg: "#fef3c7", color: "#d97706" },
-    LOW: { bg: "#d1fae5", color: "#059669" },
+    LOW:    { bg: "#d1fae5", color: "#059669" },
   };
   const ps = priorityStyle[tc.priority] || { bg: "#f3f4f6", color: "#6b7280" };
 
@@ -65,18 +58,18 @@ function TestCaseCard({ tc }) {
 
   return (
     <div style={{
-      background: "#fff",
-      border: "1px solid #e5e7eb",
-      borderRadius: 8,
-      padding: "12px 16px",
-      marginBottom: 8,
+      background: "#fff", border: "1px solid #e5e7eb",
+      borderRadius: 8, padding: "12px 16px", marginBottom: 8,
     }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
-        <strong style={{ fontSize: 14, color: "#111827" }}>{tc.title || tc.testcase_id}</strong>
+        <strong style={{ fontSize: 14, color: "#111827", flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+          {tc.title || tc.testcase_id}
+        </strong>
         {tc.priority && (
           <span style={{
             fontSize: 11, padding: "2px 8px", borderRadius: 12,
-            background: ps.bg, color: ps.color, fontWeight: 500, whiteSpace: "nowrap", marginLeft: 8,
+            background: ps.bg, color: ps.color, fontWeight: 500,
+            whiteSpace: "nowrap", marginLeft: 8, flexShrink: 0,
           }}>{tc.priority}</span>
         )}
       </div>
@@ -101,24 +94,20 @@ function TestCaseCard({ tc }) {
   );
 }
 
+// ── 채팅 메시지 ──────────────────────────────────────────
 function UserMessage({ content }) {
   return (
     <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
       <div style={{
-        background: "#3b82f6",
-        color: "#fff",
+        background: "#3b82f6", color: "#fff",
         borderRadius: "18px 18px 4px 18px",
-        padding: "10px 16px",
-        maxWidth: "70%",
-        fontSize: 14,
-        lineHeight: 1.6,
-        whiteSpace: "pre-wrap",
-        wordBreak: "break-word",
+        padding: "10px 16px", maxWidth: "75%",
+        fontSize: 14, lineHeight: 1.6,
+        whiteSpace: "pre-wrap", wordBreak: "break-word",
       }}>{content}</div>
     </div>
   );
 }
-
 function AssistantMessage({ msg }) {
   return (
     <div style={{ display: "flex", gap: 10, marginBottom: 20, alignItems: "flex-start" }}>
@@ -127,13 +116,11 @@ function AssistantMessage({ msg }) {
         background: "linear-gradient(135deg, #3b82f6, #6366f1)",
         display: "flex", alignItems: "center", justifyContent: "center",
       }}>
-        <SparkleIcon />
+        <SparkleIcon size={18} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {msg.loading && (
-          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>
-            테스트케이스 생성 중...
-          </div>
+          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>테스트케이스 생성 중...</div>
         )}
         {msg.error && (
           <div style={{
@@ -156,14 +143,21 @@ function AssistantMessage({ msg }) {
   );
 }
 
+// ── 메인 페이지 ──────────────────────────────────────────
 export default function GeneratePage() {
+  const { isMobile, windowWidth } = useOutletContext();
   const { requirement, setRequirement } = useQaStore();
-  const [files, setFiles] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const fileInputRef = useRef(null);
-  const textareaRef = useRef(null);
+  const [files, setFiles]         = useState([]);
+  const [messages, setMessages]   = useState([]);
+  const [processResult, setProcessResult] = useState(null);
+  const [isGenerating, setIsGenerating]   = useState(false);
+
+  const fileInputRef   = useRef(null);
+  const textareaRef    = useRef(null);
   const messagesEndRef = useRef(null);
+
+  // 오른쪽 프로세스 패널: 1100px 이상에서만 표시
+  const showProcessPanel = windowWidth >= 1100;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -187,67 +181,55 @@ export default function GeneratePage() {
     e.target.value = "";
   };
 
-  const removeFile = (idx) => {
-    setFiles((prev) => prev.filter((_, i) => i !== idx));
-  };
+  const removeFile = (idx) => setFiles((prev) => prev.filter((_, i) => i !== idx));
 
-  const handlePromptClick = (prompt) => {
-    setRequirement(prompt);
-    textareaRef.current?.focus();
-  };
-
-  const handleSend = async () => {
-    if (!requirement.trim() || isLoading) return;
+  // 채팅 전송: 요구사항 기록만 (API 미호출)
+  const handleSend = () => {
+    if (!requirement.trim()) return;
 
     const reqText = requirement;
     setRequirement("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
 
-    const assistantPlaceholder = { role: "assistant", loading: true };
     setMessages((prev) => [
       ...prev,
       { role: "user", content: reqText },
-      assistantPlaceholder,
+      {
+        role: "assistant",
+        content: "요구사항이 등록되었습니다. 추가 내용이 있으면 계속 입력하시고, 준비되셨으면 오른쪽 '시나리오 및 테스트케이스 생성' 버튼을 눌러주세요.",
+      },
     ]);
-    setIsLoading(true);
+  };
+
+  // 오른쪽 패널 버튼 클릭 시 실제 생성
+  const handleGenerate = async () => {
+    if (isGenerating) return;
+
+    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUserMsg) return;
+
+    setIsGenerating(true);
+    setProcessResult(null);
 
     try {
       const formData = new FormData();
-      formData.append("requirement", reqText);
+      formData.append("requirement", lastUserMsg.content);
       formData.append("requirement_id", `REQ-${Date.now()}`);
       formData.append("summary", "");
       files.forEach((file) => formData.append("files", file));
 
       const data = await generateTestcase(formData);
-      const testcases = Array.isArray(data.testcases) ? data.testcases : [];
-
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          role: "assistant",
-          content: `총 ${testcases.length}개의 테스트케이스를 생성했습니다.`,
-          testcases,
-        };
-        return updated;
-      });
+      setProcessResult(data);
     } catch (err) {
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          role: "assistant",
-          error: err.message || "요청에 실패했습니다. 서버 상태를 확인해주세요.",
-        };
-        return updated;
-      });
+      setProcessResult({ error: err.message || "요청에 실패했습니다. 서버 상태를 확인해주세요." });
     } finally {
-      setIsLoading(false);
-      setFiles([]);
+      setIsGenerating(false);
     }
   };
 
   const hasMessages = messages.length > 0;
+  // 채팅 콘텐츠 최대 너비: 프로세스 패널 숨겨질 때 더 넓게
+  const chatMaxWidth = showProcessPanel ? 760 : 860;
 
   return (
     <div style={{
@@ -256,220 +238,230 @@ export default function GeneratePage() {
       height: "100%",
       background: "#f9fafb",
       fontFamily: "'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      overflow: "hidden",
     }}>
 
-      {/* 첨부 문서 패널 */}
-      {files.length > 0 && (
-        <div style={{
-          margin: "16px 16px 0",
-          background: "#eff6ff",
-          border: "1px solid #bfdbfe",
-          borderRadius: 12,
-          padding: "12px 16px",
-          flexShrink: 0,
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-            <span style={{ color: "#1e40af" }}><FileIcon /></span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#1e40af" }}>첨부된 문서 Context</span>
-          </div>
-          {files.map((file, i) => (
-            <div key={i} style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              background: "#fff", borderRadius: 8, padding: "8px 12px",
-              marginBottom: i < files.length - 1 ? 4 : 0,
-              border: "1px solid #dbeafe",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                <span style={{ color: "#3b82f6", flexShrink: 0 }}><FileIcon /></span>
-                <span style={{ fontSize: 13, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {file.name}
-                </span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: 12 }}>
-                <span style={{
-                  fontSize: 11, padding: "2px 10px", borderRadius: 12,
-                  background: "#d1fae5", color: "#065f46", fontWeight: 500,
-                  display: "flex", alignItems: "center", gap: 4,
-                }}>
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  완료
-                </span>
-                <button onClick={() => removeFile(i)} style={{
-                  background: "none", border: "none", cursor: "pointer",
-                  color: "#9ca3af", fontSize: 18, lineHeight: 1, padding: "0 2px",
-                  display: "flex", alignItems: "center",
-                }}>×</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* ── 바디: 채팅 + 오른쪽 패널 ── */}
+      <div style={{ display: "flex", flex: 1, overflow: "hidden", minWidth: 0 }}>
 
-      {/* 메시지 영역 */}
-      <div style={{ flex: 1, overflow: "auto", padding: "24px 24px 0" }}>
-        {!hasMessages ? (
-          <div style={{
-            display: "flex", flexDirection: "column", alignItems: "center",
-            paddingTop: 60, paddingBottom: 24,
-          }}>
+        {/* 중앙 채팅 영역 */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
+
+          {/* 메시지 있을 때 상단 첨부 파일 표시 */}
+          {hasMessages && files.length > 0 && (
             <div style={{
-              width: 52, height: 52, borderRadius: 12,
-              background: "linear-gradient(135deg, #3b82f6, #6366f1)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              marginBottom: 18, boxShadow: "0 4px 12px rgba(99,102,241,0.3)",
+              margin: "12px 12px 0",
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 10,
+              padding: "10px 14px",
+              flexShrink: 0,
             }}>
-              <SparkleIcon />
-            </div>
-            <p style={{
-              fontSize: 15, color: "#374151", textAlign: "center",
-              marginBottom: 36, lineHeight: 1.7, maxWidth: 480,
-            }}>
-              안녕하세요. 테스트케이스 작성을 도와드리겠습니다.{" "}
-              요구사항을 입력하거나 문서를 업로드해 주세요.
-            </p>
-            <div style={{ fontSize: 12, color: "#9ca3af", marginBottom: 10, alignSelf: "flex-start", maxWidth: 560 }}>
-              예시 프롬프트:
-            </div>
-            <div style={{
-              display: "grid", gridTemplateColumns: "1fr 1fr",
-              gap: 8, width: "100%", maxWidth: 560,
-            }}>
-              {EXAMPLE_PROMPTS.map((prompt, i) => (
-                <button
-                  key={i}
-                  onClick={() => handlePromptClick(prompt)}
-                  style={{
-                    background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10,
-                    padding: "12px 16px", fontSize: 13, color: "#374151", cursor: "pointer",
-                    textAlign: "left", lineHeight: 1.4, transition: "all 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "#3b82f6";
-                    e.currentTarget.style.boxShadow = "0 0 0 3px #dbeafe";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "#e5e7eb";
-                    e.currentTarget.style.boxShadow = "none";
-                  }}
-                >
-                  {prompt}
-                </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                <span style={{ color: "#1e40af" }}><FileIcon /></span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: "#1e40af" }}>첨부된 문서 Context</span>
+              </div>
+              {files.map((file, i) => (
+                <div key={i} style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  background: "#fff", borderRadius: 8, padding: "7px 12px",
+                  marginBottom: i < files.length - 1 ? 4 : 0,
+                  border: "1px solid #dbeafe",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                    <span style={{ color: "#3b82f6", flexShrink: 0 }}><FileIcon /></span>
+                    <span style={{ fontSize: 13, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {file.name}
+                    </span>
+                  </div>
+                  <button onClick={() => removeFile(i)} style={{
+                    background: "none", border: "none", cursor: "pointer",
+                    color: "#9ca3af", fontSize: 18, lineHeight: 1, padding: "0 4px",
+                    display: "flex", alignItems: "center", flexShrink: 0,
+                  }}>×</button>
+                </div>
               ))}
             </div>
-          </div>
-        ) : (
-          <div style={{ maxWidth: 760, margin: "0 auto", paddingBottom: 12 }}>
-            {messages.map((msg, i) =>
-              msg.role === "user"
-                ? <UserMessage key={i} content={msg.content} />
-                : <AssistantMessage key={i} msg={msg} />
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-        )}
-      </div>
+          )}
 
-      {/* 입력 영역 */}
-      <div style={{ padding: "12px 24px 8px", flexShrink: 0 }}>
-        <div style={{
-          background: "#fff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 12,
-          boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
-          display: "flex",
-          flexDirection: "column",
-          maxWidth: 760,
-          margin: "0 auto",
-        }}>
-          <textarea
-            ref={textareaRef}
-            value={requirement}
-            onChange={(e) => setRequirement(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onInput={handleTextareaInput}
-            placeholder="요구사항을 입력하세요... (예: 로그인 API 테스트케이스 생성)"
-            disabled={isLoading}
-            rows={1}
-            style={{
-              width: "100%",
-              border: "none",
-              outline: "none",
-              padding: "14px 16px 8px",
-              fontSize: 14,
-              lineHeight: 1.6,
-              resize: "none",
-              minHeight: 52,
-              maxHeight: 200,
-              borderRadius: "12px 12px 0 0",
-              background: "transparent",
-              color: "#111827",
-              boxSizing: "border-box",
-              fontFamily: "inherit",
-            }}
-          />
-          <div style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "6px 10px 10px",
-          }}>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              title="파일 첨부 (.pdf, .docx, .xlsx, .txt, .yaml)"
-              style={{
-                background: "none",
-                border: "1px solid #e5e7eb",
-                borderRadius: 8,
-                padding: "6px 10px",
-                cursor: "pointer",
-                color: "#6b7280",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                transition: "all 0.15s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "#3b82f6";
-                e.currentTarget.style.color = "#3b82f6";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "#e5e7eb";
-                e.currentTarget.style.color = "#6b7280";
-              }}
-            >
-              <UploadIcon />
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".pdf,.docx,.xlsx,.txt,.yaml,.yml"
-              onChange={handleFileChange}
-              style={{ display: "none" }}
-            />
-            <button
-              onClick={handleSend}
-              disabled={!requirement.trim() || isLoading}
-              style={{
-                background: requirement.trim() && !isLoading ? "#3b82f6" : "#e5e7eb",
-                border: "none",
-                borderRadius: 8,
-                padding: "8px 12px",
-                cursor: requirement.trim() && !isLoading ? "pointer" : "default",
-                color: requirement.trim() && !isLoading ? "#fff" : "#9ca3af",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                transition: "background 0.15s",
-              }}
-            >
-              <SendIcon />
-            </button>
+          {/* 메시지 영역 */}
+          <div style={{ flex: 1, overflow: "auto", padding: isMobile ? "16px 12px 0" : "24px 20px 0" }}>
+            {!hasMessages ? (
+              <div style={{
+                display: "flex", flexDirection: "column", alignItems: "center",
+                padding: isMobile ? "32px 12px 24px" : "40px 24px 24px",
+              }}>
+                {/* AI 어시스턴트 카드 */}
+                <div style={{
+                  width: "100%", maxWidth: 720,
+                  background: "#fff",
+                  border: "1px solid #e5e7eb",
+                  borderRadius: 12,
+                  padding: "18px 22px",
+                  marginBottom: 12,
+                  boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: "50%",
+                      background: "linear-gradient(135deg, #7c3aed, #6366f1)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      flexShrink: 0, boxShadow: "0 2px 8px rgba(99,102,241,0.35)",
+                    }}>
+                      <SparkleIcon size={18} />
+                    </div>
+                    <span style={{ fontWeight: 700, fontSize: 14, color: "#111827" }}>AI 어시스턴트</span>
+                  </div>
+                  <p style={{
+                    fontSize: 14, color: "#3b82f6", margin: 0,
+                    lineHeight: 1.6, paddingLeft: 46,
+                  }}>
+                    안녕하세요! 테스트케이스 작성을 도와드리겠습니다. 요구사항을 입력하거나 문서를 업로드해 주세요.
+                  </p>
+                </div>
+
+                {/* 첨부된 문서 Context 카드 */}
+                {files.length > 0 && (
+                  <div style={{
+                    width: "100%", maxWidth: 720,
+                    background: "#eff6ff",
+                    border: "1px solid #bfdbfe",
+                    borderRadius: 12,
+                    padding: "14px 20px",
+                    marginBottom: 20,
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                      <span style={{ color: "#1e40af" }}><FileIcon size={15} /></span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: "#1e40af" }}>첨부된 문서 Context</span>
+                    </div>
+                    {files.map((file, i) => (
+                      <div key={i} style={{
+                        display: "flex", alignItems: "center", justifyContent: "space-between",
+                        background: "#fff", borderRadius: 8, padding: "8px 12px",
+                        marginBottom: i < files.length - 1 ? 6 : 0,
+                        border: "1px solid #dbeafe",
+                      }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                          <span style={{ color: "#3b82f6", flexShrink: 0 }}><FileIcon size={15} /></span>
+                          <span style={{ fontSize: 13, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {file.name}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                          <span style={{
+                            fontSize: 11, color: "#059669", background: "#d1fae5",
+                            padding: "3px 10px", borderRadius: 12, fontWeight: 500,
+                            display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap",
+                          }}>
+                            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                              <path d="M2 6l3 3 5-5" stroke="#059669" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                            </svg>
+                            완료
+                          </span>
+                          <button onClick={() => removeFile(i)} style={{
+                            background: "none", border: "none", cursor: "pointer",
+                            color: "#9ca3af", fontSize: 17, lineHeight: 1, padding: "0 2px",
+                            display: "flex", alignItems: "center",
+                          }}>×</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              </div>
+            ) : (
+              <div style={{ maxWidth: chatMaxWidth, margin: "0 auto", paddingBottom: 12, width: "100%" }}>
+                {messages.map((msg, i) =>
+                  msg.role === "user"
+                    ? <UserMessage key={i} content={msg.content} />
+                    : <AssistantMessage key={i} msg={msg} />
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </div>
+
+          {/* 입력 영역 */}
+          <div style={{ padding: isMobile ? "10px 12px 12px" : "12px 20px 16px", flexShrink: 0 }}>
+            <div style={{
+              background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
+              display: "flex", flexDirection: "column",
+              maxWidth: chatMaxWidth, margin: "0 auto",
+            }}>
+              <textarea
+                ref={textareaRef}
+                value={requirement}
+                onChange={(e) => setRequirement(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onInput={handleTextareaInput}
+                placeholder="요구사항을 입력하세요..."
+                rows={1}
+                style={{
+                  width: "100%", border: "none", outline: "none",
+                  padding: "13px 14px 8px", fontSize: 14, lineHeight: 1.6,
+                  resize: "none", minHeight: 48, maxHeight: 200,
+                  borderRadius: "12px 12px 0 0", background: "transparent",
+                  color: "#111827", boxSizing: "border-box", fontFamily: "inherit",
+                }}
+              />
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "6px 10px 10px",
+              }}>
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  title="파일 첨부"
+                  style={{
+                    background: "none", border: "1px solid #e5e7eb", borderRadius: 8,
+                    padding: "6px 10px", cursor: "pointer", color: "#6b7280",
+                    display: "flex", alignItems: "center", transition: "all 0.15s",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#6b7280"; }}
+                >
+                  <UploadIcon />
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file" multiple
+                  accept=".pdf,.docx,.xlsx,.txt,.yaml,.yml"
+                  onChange={handleFileChange}
+                  style={{ display: "none" }}
+                />
+                <button
+                  onClick={handleSend}
+                  disabled={!requirement.trim()}
+                  style={{
+                    background: requirement.trim() ? "#3b82f6" : "#e5e7eb",
+                    border: "none", borderRadius: 8, padding: "8px 12px",
+                    cursor: requirement.trim() ? "pointer" : "default",
+                    color: requirement.trim() ? "#fff" : "#9ca3af",
+                    display: "flex", alignItems: "center", transition: "background 0.15s",
+                  }}
+                >
+                  <SendIcon />
+                </button>
+              </div>
+            </div>
+            {!isMobile && (
+              <div style={{ textAlign: "center", fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
+                Shift + Enter로 줄 바꿈 | Enter로 전송
+              </div>
+            )}
           </div>
         </div>
-        <div style={{ textAlign: "center", fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
-          Shift + Enter로 줄 바꿈 | Enter로 전송
-        </div>
+
+        {/* ── 오른쪽: 생성 프로세스 패널 (1100px 이상) ── */}
+        {showProcessPanel && (
+          <ProcessPanel
+            messages={messages}
+            processResult={processResult}
+            isGenerating={isGenerating}
+            onGenerate={handleGenerate}
+          />
+        )}
       </div>
     </div>
   );
