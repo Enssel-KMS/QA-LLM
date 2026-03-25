@@ -207,8 +207,8 @@ export default function GeneratePage() {
     return () => document.removeEventListener("mousedown", handler);
   }, [showAttachMenu]);
 
-  // 채팅 전송: 요구사항 기록만 (API 미호출)
-  const handleSend = () => {
+  // 전송 버튼 
+  const handleSend = async () => {
     if (!requirement.trim()) return;
 
     const reqText = requirement;
@@ -220,10 +220,40 @@ export default function GeneratePage() {
       { role: "user", content: reqText },
       {
         role: "assistant",
-        content: "요구사항이 등록되었습니다. 추가 내용이 있으면 계속 입력하시고, 준비되셨으면 오른쪽 '시나리오 및 테스트케이스 생성' 버튼을 눌러주세요.",
+        loading: true,
       },
     ]);
-  };
+      try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ message: reqText }),
+      });
+
+      const data = await res.json();
+
+      setMessages((prev) => {
+        const newMessages = [...prev];
+        newMessages[newMessages.length - 1] = {
+          role: "assistant",
+          content: data.answer,
+        };
+        return newMessages;
+      });
+
+    } catch (err) {
+      setMessages((prev) => {
+        const newMessages = [...prev];
+        newMessages[newMessages.length - 1] = {
+          role: "assistant",
+          error: "요청 실패: 서버 확인 필요",
+        };
+        return newMessages;
+      });
+  }
+};
 
   // 오른쪽 패널 버튼 클릭 시 실제 생성
   const handleGenerate = async () => {

@@ -5,12 +5,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import List
 import os
 
+from pydantic import BaseModel
+
 from qa_llm.core.workflow.qa_graph import graph
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.testcase import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 
+from qa_llm.core.generator.chat_generator import ChatGenerator
 
+chat_generator = ChatGenerator()
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
 
@@ -31,9 +35,23 @@ UPLOAD_DIR = "uploaded_docs"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
+
+
 @app.get("/")
 def root():
     return {"message": "QA LLM Assistant API running"}
+
+
+# =================================================
+# 기본적인 CHAT 기능
+# =================================================
+class ChatRequest(BaseModel):
+    message: str
+    
+@app.post("/chat")
+def chat(req: ChatRequest):
+    answer = chat_generator.generate(req.message)
+    return {"answer": answer}
 
 # ------------------------------------------------
 # Summary 생성 
