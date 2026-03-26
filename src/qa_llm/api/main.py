@@ -2,12 +2,14 @@
 
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from typing import List
 import os
+import json
 
 from pydantic import BaseModel
 
-from qa_llm.core.workflow.qa_graph import graph
+from qa_llm.core.workflow.qa_graph import graph, stream_generate
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.testcase import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
@@ -47,7 +49,7 @@ def root():
 # =================================================
 class ChatRequest(BaseModel):
     message: str
-    
+
 @app.post("/chat")
 def chat(req: ChatRequest):
     answer = chat_generator.generate(req.message)
@@ -75,7 +77,6 @@ async def generate_summary(
 async def generate_testcases(
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    summary: str = Form(...),
     files: List[UploadFile] = File(None)
 ):
 
@@ -91,6 +92,8 @@ async def generate_testcases(
                 f.write(await file.read())
 
             saved_files.append(file_path)
+    
+    summary = summary_generator.generate(requirement)
 
     result = graph.invoke({
         "requirement": requirement,
@@ -108,6 +111,37 @@ async def generate_testcases(
         ]
     }
 
+
+
+# ------------------------------------------------
+# TestCase 스트리밍 생성 (SSE)
+# ------------------------------------------------
+@app.post("/qa/generate/stream")
+async def generate_testcases_stream(
+    requirement: str = Form(...),
+    requirement_id: str = Form(...),
+    files: List[UploadFile] = File(None)
+):
+    saved_files = []
+    if files:
+        for file in files:
+            file_path = os.path.join(UPLOAD_DIR, file.filename)
+            with open(file_path, "wb") as f:
+                f.write(await file.read())
+            saved_files.append(file_path)
+
+    summary = summary_generator.generate(requirement)
+
+    async def event_gen():
+        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
+        async for event in stream_generate(requirement, requirement_id, summary, saved_files):
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # draft save endpoint

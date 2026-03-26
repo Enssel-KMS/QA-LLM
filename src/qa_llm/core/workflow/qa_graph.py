@@ -26,6 +26,7 @@ class QAState(TypedDict):
 
     requirement: str
     requirement_id: str
+    summary: str
 
     files: Optional[List[str]]
 
@@ -94,6 +95,8 @@ def rag_node(state: QAState):
 
 def scenario_node(state: QAState):
 
+    input_requirement = state.get("summary") or state["requirement"]
+
     retrieved_docs = state.get("retrieved_docs")
 
     if retrieved_docs and "documents" in retrieved_docs:
@@ -103,7 +106,7 @@ def scenario_node(state: QAState):
         context = "\n\n".join(docs)
 
         scenarios = scenario_generator.generate_with_rag(
-            state["requirement"],
+            input_requirement,
             state["requirement_id"],
             context
         )
@@ -111,7 +114,7 @@ def scenario_node(state: QAState):
     else:
 
         scenarios = scenario_generator.generate(
-            state["requirement"],
+            input_requirement,
             state["requirement_id"]
         )
 
@@ -128,13 +131,15 @@ def testcase_node(state: QAState):
 
     if not scenarios:
         raise ValueError("No scenarios found in state")
+    
+    input_requirement = state.get("summary") or state["requirement"]
 
     testcases = []
 
     for scenario in scenarios:
 
         testcase = testcase_generator.generate(
-            state["requirement"],
+            input_requirement,
             scenario
         )
 
@@ -214,3 +219,68 @@ builder.add_edge("save", END)
 
 
 graph = builder.compile()
+
+
+# ==========================================================
+# STREAMING GENERATOR
+# ==========================================================
+
+async def stream_generate(requirement: str, requirement_id: str, summary: str, saved_files: list):
+    """Async generator that yields progress events for SSE streaming."""
+
+    state = {
+        "requirement": requirement,
+        "requirement_id": requirement_id,
+        "summary": summary,
+        "files": saved_files,
+        "retrieved_docs": None,
+        "scenarios": [],
+        "testcases": [],
+        "validation_result": False,
+    }
+
+    try:
+        # RAG node
+        rag_result = rag_node(state)
+        state.update(rag_result)
+
+        # Scenario node
+        scenario_result = scenario_node(state)
+        state.update(scenario_result)
+        scenarios = state.get("scenarios", [])
+
+        scenarios_data = [
+            s.model_dump() if hasattr(s, "model_dump") else (s.__dict__ if hasattr(s, "__dict__") else s)
+            for s in scenarios
+        ]
+        yield {"type": "scenarios", "data": {"scenarios": scenarios_data}}
+
+        # Testcase node — yield each testcase as it's generated
+        input_requirement = summary or requirement
+        testcases = []
+
+        for scenario in scenarios:
+            testcase = testcase_generator.generate(input_requirement, scenario)
+            testcases.append(testcase)
+
+            tc_data = (
+                testcase.model_dump() if hasattr(testcase, "model_dump")
+                else (testcase.__dict__ if hasattr(testcase, "__dict__") else testcase)
+            )
+            yield {"type": "testcase", "data": {"testcase": tc_data}}
+
+        state["testcases"] = testcases
+
+        # Validator node
+        all_valid = all(validator.validate(tc)["valid"] for tc in testcases)
+        state["validation_result"] = all_valid
+
+        # Save node
+        if all_valid:
+            for tc in testcases:
+                repository.save_draft(tc)
+
+        yield {"type": "done"}
+
+    except Exception as e:
+        yield {"type": "error", "data": {"message": str(e)}}

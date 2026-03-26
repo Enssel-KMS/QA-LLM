@@ -1,5 +1,6 @@
 import requests
 import json
+import time
 
 
 class LLMClient:
@@ -19,18 +20,31 @@ class LLMClient:
 
         payload = {
             "prompt": prompt,
-            "num_predict": num_predict
+            "num_predict": num_predict if num_predict is not None else 3000
         }
+
+        start = time.time()
 
         res = requests.post(
             self.url,
             json=payload,
-            timeout=timeout
+             timeout=timeout or 300
         )
+
+        print(f"⏱ LLM 응답 시간: {time.time() - start:.2f}s")
 
         res.raise_for_status()
 
-        return res.json()["result"]
+        data = res.json()
+        print(" [LLM SERVER RAW JSON]:", data)
+
+        result = data.get("result")
+
+        if not result:
+            print("❌ LLM 결과 없음")
+            return ""
+
+        return result
 
     def generate_json(self, prompt: str) -> dict | None:
         text = self.generate(prompt)
@@ -39,9 +53,21 @@ class LLMClient:
     @staticmethod
     def safe_parse(text: str):
         try:
+            text = text.strip()  
+
             start = text.find("{")
             end = text.rfind("}") + 1
-            return json.loads(text[start:end])
+
+            if start == -1 or end == 0:
+                print("❌ JSON 없음")
+                print(text)
+                return None
+
+            json_str = text[start:end]
+
+            return json.loads(json_str)
+
         except Exception as e:
             print("❌ JSON 파싱 실패:", e)
+            print("📄 RAW:", text)
             return None

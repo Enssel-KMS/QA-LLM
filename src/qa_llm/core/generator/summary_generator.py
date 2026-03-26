@@ -1,4 +1,6 @@
 import os
+import json
+import re
 
 from qa_llm.core.llm.singleton import llm_client
 
@@ -22,6 +24,12 @@ class RequirementSummaryGenerator:
 
         with open(prompt_path, "r", encoding="utf-8") as f:
             return f.read()
+    
+    def _extract_json(self, text: str) -> str:
+        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if match:
+            return match.group()
+        return text
 
     def generate(
         self,
@@ -31,9 +39,10 @@ class RequirementSummaryGenerator:
         num_predict: int | None = None
     ) -> str:
 
-        prompt = self.prompt_template.format(
-            requirement=requirement,
-            context=context
+        prompt = (
+            self.prompt_template
+            .replace("{requirement}", requirement)
+            .replace("{context}", context)
         )
 
         response = self.client.generate(
@@ -46,4 +55,15 @@ class RequirementSummaryGenerator:
         print(response)
         print("================================")
 
-        return response.strip()
+        json_text = self._extract_json(response)
+
+        try:
+            
+            data = json.loads(json_text)
+
+
+            return data["summary"]
+
+        except Exception as e:
+            print("❌ JSON 파싱 실패:", json_text)
+            raise ValueError(f"요구사항 분석 중 JSON 파싱 실패: {e}\nLLM 응답: {json_text[:200]}")

@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcase } from "../features/qa/api";
+import { generateTestcaseStream } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -255,7 +255,7 @@ export default function GeneratePage() {
   }
 };
 
-  // 오른쪽 패널 버튼 클릭 시 실제 생성
+  // 오른쪽 패널 버튼 클릭 시 실제 생성 (스트리밍)
   const handleGenerate = async () => {
     if (isGenerating) return;
 
@@ -263,19 +263,29 @@ export default function GeneratePage() {
     if (!lastUserMsg) return;
 
     setIsGenerating(true);
-    setProcessResult(null);
+    setProcessResult({ summary: null, scenarios: null, testcases: [], done: false, error: null });
 
     try {
       const formData = new FormData();
       formData.append("requirement", lastUserMsg.content);
       formData.append("requirement_id", `REQ-${Date.now()}`);
-      formData.append("summary", "");
       files.forEach((file) => formData.append("files", file));
 
-      const data = await generateTestcase(formData);
-      setProcessResult(data);
+      await generateTestcaseStream(formData, (event) => {
+        if (event.type === "summary") {
+          setProcessResult((prev) => ({ ...prev, summary: event.data.summary }));
+        } else if (event.type === "scenarios") {
+          setProcessResult((prev) => ({ ...prev, scenarios: event.data.scenarios }));
+        } else if (event.type === "testcase") {
+          setProcessResult((prev) => ({ ...prev, testcases: [...prev.testcases, event.data.testcase] }));
+        } else if (event.type === "done") {
+          setProcessResult((prev) => ({ ...prev, done: true }));
+        } else if (event.type === "error") {
+          setProcessResult((prev) => ({ ...prev, error: event.data.message }));
+        }
+      });
     } catch (err) {
-      setProcessResult({ error: err.message || "요청에 실패했습니다. 서버 상태를 확인해주세요." });
+      setProcessResult((prev) => ({ ...prev, error: err.message || "요청에 실패했습니다. 서버 상태를 확인해주세요." }));
     } finally {
       setIsGenerating(false);
     }
