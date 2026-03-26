@@ -23,11 +23,11 @@ class RequirementSummaryGenerator:
         with open(prompt_path, "r", encoding="utf-8") as f:
             return f.read()
 
-    def generate(
+    async def generate(
         self,
         requirement: str,
         context: str = "없음",
-        timeout: int = 120,
+        timeout: int = 300,
         num_predict: int | None = None
     ) -> str:
 
@@ -36,7 +36,7 @@ class RequirementSummaryGenerator:
             context=context
         )
 
-        response = self.client.generate(
+        response = await self.client.generate_async(
             prompt,
             timeout=timeout,
             num_predict=num_predict
