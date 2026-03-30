@@ -32,6 +32,11 @@ python-docx==1.2.0
 # ===== API / HTTP =====
 httpx==0.28.1
 requests==2.32.5
+python-multipart==0.0.20
+
+# ===== Database =====
+sqlalchemy==2.0.38
+psycopg2-binary==2.9.10
 
 # ===== UI =====
 streamlit==1.55.0

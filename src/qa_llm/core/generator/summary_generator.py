@@ -26,16 +26,16 @@ class RequirementSummaryGenerator:
             return f.read()
     
     def _extract_json(self, text: str) -> str:
-        match = re.search(r"\{.*\}", text, re.DOTALL)
+        match = re.search(r"\{.*?\}", text, re.DOTALL)
         if match:
             return match.group()
         return text
 
-    def generate(
+    async def generate(
         self,
         requirement: str,
         context: str = "없음",
-        timeout: int = 120,
+        timeout: int = 300,
         num_predict: int | None = None
     ) -> str:
 
@@ -45,11 +45,17 @@ class RequirementSummaryGenerator:
             .replace("{context}", context)
         )
 
-        response = self.client.generate(
+        response = await self.client.generate_async(
             prompt,
             timeout=timeout,
             num_predict=num_predict
         )
+        if isinstance(response, dict):
+            response = json.dumps(response)
+        elif response is None:
+            response = ""
+        elif not isinstance(response, str):
+            response = str(response)
 
         print("===== SUMMARY LLM RESPONSE =====")
         print(response)
@@ -62,7 +68,11 @@ class RequirementSummaryGenerator:
             data = json.loads(json_text)
 
 
-            return data["summary"]
+            summary = data.get("summary")
+            if not isinstance(summary, str):
+                raise ValueError(f"summary 필드 없음 또는 잘못된 형식: {data}")
+
+            return summary.strip()
 
         except Exception as e:
             print("❌ JSON 파싱 실패:", json_text)

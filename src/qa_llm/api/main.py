@@ -1,5 +1,3 @@
-# src/qa_llm_assistant/api/main.py
-
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -10,9 +8,18 @@ import json
 from pydantic import BaseModel
 
 from qa_llm.core.workflow.qa_graph import graph, stream_generate
+import json
+import os
+from typing import List
+
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.concurrency import run_in_threadpool
+
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.testcase import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
+from qa_llm.api.routes.health import router as health_router
+from qa_llm.api.routes.requirements import router as requirements_router
 
 from qa_llm.core.generator.chat_generator import ChatGenerator
 
@@ -35,6 +42,9 @@ app.add_middleware(
 
 UPLOAD_DIR = "uploaded_docs"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+app.include_router(health_router)
+app.include_router(requirements_router)
 
 
 
@@ -63,8 +73,18 @@ def chat(req: ChatRequest):
 async def generate_summary(
     requirement: str = Form(...)
 ):
+    try:
+        summary_raw = await summary_generator.generate(requirement, num_predict=128)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
-    summary = summary_generator.generate(requirement)
+    summary = summary_raw
+    try:
+        parsed = json.loads(summary_raw)
+        if isinstance(parsed, dict) and isinstance(parsed.get("summary"), str):
+            summary = parsed["summary"].strip()
+    except json.JSONDecodeError:
+        pass
 
     return {
         "summary": summary
@@ -79,6 +99,8 @@ async def generate_testcases(
     requirement_id: str = Form(...),
     files: List[UploadFile] = File(None)
 ):
+    from qa_llm.core.workflow.qa_graph import graph
+
 
     saved_files = []
 
@@ -93,9 +115,9 @@ async def generate_testcases(
 
             saved_files.append(file_path)
     
-    summary = summary_generator.generate(requirement)
+    summary = await summary_generator.generate(requirement)
 
-    result = graph.invoke({
+    result = await run_in_threadpool(graph.invoke, {
         "requirement": requirement,
         "requirement_id": requirement_id,
         "summary": summary,
@@ -130,7 +152,7 @@ async def generate_testcases_stream(
                 f.write(await file.read())
             saved_files.append(file_path)
 
-    summary = summary_generator.generate(requirement)
+    summary = await summary_generator.generate(requirement)
 
     async def event_gen():
         yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
