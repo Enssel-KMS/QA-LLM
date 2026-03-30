@@ -1,19 +1,15 @@
-from fastapi import FastAPI, UploadFile, File, Form
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from typing import List
-import os
-import json
-
-from pydantic import BaseModel
-
-from qa_llm.core.workflow.qa_graph import graph, stream_generate
 import json
 import os
 from typing import List
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+
+from pydantic import BaseModel
+
+from qa_llm.core.workflow.qa_graph import stream_generate
 
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.testcase import TestCase
@@ -61,8 +57,8 @@ class ChatRequest(BaseModel):
     message: str
 
 @app.post("/chat")
-def chat(req: ChatRequest):
-    answer = chat_generator.generate(req.message)
+async def chat(req: ChatRequest):
+    answer = await run_in_threadpool(chat_generator.generate, req.message)
     return {"answer": answer}
 
 # ------------------------------------------------
@@ -75,7 +71,7 @@ async def generate_summary(
 ):
     try:
         summary_raw = await summary_generator.generate(requirement, num_predict=128)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:
         raise HTTPException(status_code=502, detail=str(e))
 
     summary = summary_raw
@@ -115,14 +111,18 @@ async def generate_testcases(
 
             saved_files.append(file_path)
     
-    summary = await summary_generator.generate(requirement)
-
-    result = await run_in_threadpool(graph.invoke, {
-        "requirement": requirement,
-        "requirement_id": requirement_id,
-        "summary": summary,
-        "files": saved_files
-    })
+    try:
+        summary = await summary_generator.generate(requirement)
+        result = await run_in_threadpool(graph.invoke, {
+            "requirement": requirement,
+            "requirement_id": requirement_id,
+            "summary": summary,
+            "files": saved_files
+        })
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"QA generate failed: {e}")
 
     testcases = result.get("testcases", [])
 
@@ -152,7 +152,12 @@ async def generate_testcases_stream(
                 f.write(await file.read())
             saved_files.append(file_path)
 
-    summary = await summary_generator.generate(requirement)
+    try:
+        summary = await summary_generator.generate(requirement)
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"QA stream init failed: {e}")
 
     async def event_gen():
         yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
