@@ -50,7 +50,7 @@ export default function AppLayout() {
       </div>
 
       {/* 메인 콘텐츠 */}
-      <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div style={{ flex: 1, overflow: "auto", display: "flex", flexDirection: "column", minWidth: 0 }}>
         <Outlet context={{ isMobile, windowWidth, setSidebarOpen }} />
       </div>
     </div>
