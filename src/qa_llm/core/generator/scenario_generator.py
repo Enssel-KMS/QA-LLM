@@ -48,9 +48,6 @@ class ScenarioGenerator:
             .replace("{requirement}", requirement)
             .replace("{context}", "")
         )
-        print("🔥 [SCENARIO PROMPT START]")
-        print(prompt)
-        print("🔥 [SCENARIO PROMPT END]")
 
         response = self.client.generate(
             prompt,
@@ -110,14 +107,14 @@ class ScenarioGenerator:
         if not isinstance(data, dict) or not data:
             raise ValueError(f"❌ Scenario JSON 파싱 실패: {response}")
 
-        # 🔥 [수정 3] scenarios 없으면 에러 (디버깅용)
+        
         if "scenarios" not in data:
             raise ValueError(f"❌ scenarios 키 없음: {data}")
 
-        # 🔥 [수정 3] 안전 접근
+        
         raw_scenarios = data.get("scenarios", [])
 
-        # 🔥 [수정 4] 빈 값 방어
+        
         if not raw_scenarios:
             print("❌ scenarios 비어있음")
             return []
@@ -130,7 +127,7 @@ class ScenarioGenerator:
 
         for i, item in enumerate(raw_scenarios, start=1):
 
-            # 🔥 [수정 5] item 구조 방어
+            
             if not isinstance(item, dict):
                 print("❌ 잘못된 scenario item:", item)
                 continue
@@ -139,7 +136,7 @@ class ScenarioGenerator:
                 scenario_id=f"SCN-{requirement_id.split('-')[-1]}-{i:02d}",
                 requirement_id=requirement_id,
 
-                # 🔥 [수정 6] .get() 사용 (KeyError 방지)
+                
                 title=item.get("title", ""),
                 description=item.get("description", ""),
                 test_perspective=item.get("test_perspective", "")
@@ -155,9 +152,7 @@ class ScenarioGenerator:
 
     def _parse_json_safe(self, text: str) -> dict:
 
-        print("🔥 [PARSE INPUT RAW]")
-        print(repr(text))
-        print("🔥 [END PARSE INPUT]")
+        
 
         text = text.replace("```json", "")
         text = text.replace("```", "")
