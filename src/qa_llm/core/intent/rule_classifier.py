@@ -2,19 +2,24 @@ from __future__ import annotations
 
 
 REQUIREMENT_KEYWORDS = [
-    "만들어줘",
-    "생성해줘",
-    "작성해줘",
-    "구현해줘",
-    "추가해줘",
-    "수정해줘",
-    "설계해줘",
-    "작성해 줘",
-    "생성해 줘",
-    "구현해 줘",
-    "추가해 줘",
-    "수정해 줘",
+    "만들어",
+    "생성",
+    "작성",
+    "구현",
+    "추가",
+    "수정",
+    "설계",
+    "개발",
+    "구성",
+    "작성해",
+    "생성해",
+    "구현해",
+    "추가해",
+    "수정해",
+    "설계해",
+    "줘",  
 ]
+
 
 DOCUMENT_KEYWORDS = [
     "문서",
@@ -30,6 +35,7 @@ DOCUMENT_KEYWORDS = [
     "설명",
     "분석",
 ]
+
 
 QUESTION_KEYWORDS = [
     "무엇",
@@ -65,6 +71,10 @@ def classify_intent(message: str) -> str:
     has_document = _contains_any(text, DOCUMENT_KEYWORDS)
     has_question = _contains_any(text, QUESTION_KEYWORDS)
 
+    
+    if has_question and not has_requirement:
+        return "question"
+
     # 1순위: 생성/작업 요청이면 requirement
     if has_requirement:
         return "requirement"
@@ -74,7 +84,4 @@ def classify_intent(message: str) -> str:
         return "document"
 
     # 3순위: 나머지는 question
-    if has_question:
-        return "question"
-
     return "question"
