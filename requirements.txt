@@ -45,8 +45,3 @@ streamlit==1.55.0
 python-dotenv==1.2.2
 tqdm==4.67.3
 rich==14.3.3
-
-# ===== Torch (CPU) =====
-torch==2.2.2
-torchvision==0.17.2
-torchaudio==2.2.2

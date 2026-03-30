@@ -20,7 +20,7 @@ class ExcelExporter:
 
     def export_to_excel(self, testcases: List[TestCase]) -> Path:
 
-        wb = Workbook() # 새로운 엑셀 파일을 만듦
+        wb = Workbook() 
         ws = wb.active
         ws.title = "TestCases"
 

@@ -1,5 +1,13 @@
-# src/qa_llm_assistant/api/main.py
+from fastapi import FastAPI, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from typing import List
+import os
+import json
 
+from pydantic import BaseModel
+
+from qa_llm.core.workflow.qa_graph import graph, stream_generate
 import json
 import os
 from typing import List
@@ -13,13 +21,23 @@ from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 from qa_llm.api.routes.health import router as health_router
 from qa_llm.api.routes.requirements import router as requirements_router
 
+from qa_llm.core.generator.chat_generator import ChatGenerator
 
+chat_generator = ChatGenerator()
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
 
 app = FastAPI(
     title="QA LLM Assistant API",
     version="0.1.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 UPLOAD_DIR = "uploaded_docs"
@@ -29,9 +47,23 @@ app.include_router(health_router)
 app.include_router(requirements_router)
 
 
+
+
 @app.get("/")
 def root():
     return {"message": "QA LLM Assistant API running"}
+
+
+# =================================================
+# 기본적인 CHAT 기능
+# =================================================
+class ChatRequest(BaseModel):
+    message: str
+
+@app.post("/chat")
+def chat(req: ChatRequest):
+    answer = chat_generator.generate(req.message)
+    return {"answer": answer}
 
 # ------------------------------------------------
 # Summary 생성 
@@ -65,7 +97,6 @@ async def generate_summary(
 async def generate_testcases(
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    summary: str = Form(...),
     files: List[UploadFile] = File(None)
 ):
     from qa_llm.core.workflow.qa_graph import graph
@@ -83,6 +114,8 @@ async def generate_testcases(
                 f.write(await file.read())
 
             saved_files.append(file_path)
+    
+    summary = await summary_generator.generate(requirement)
 
     result = await run_in_threadpool(graph.invoke, {
         "requirement": requirement,
@@ -100,6 +133,37 @@ async def generate_testcases(
         ]
     }
 
+
+
+# ------------------------------------------------
+# TestCase 스트리밍 생성 (SSE)
+# ------------------------------------------------
+@app.post("/qa/generate/stream")
+async def generate_testcases_stream(
+    requirement: str = Form(...),
+    requirement_id: str = Form(...),
+    files: List[UploadFile] = File(None)
+):
+    saved_files = []
+    if files:
+        for file in files:
+            file_path = os.path.join(UPLOAD_DIR, file.filename)
+            with open(file_path, "wb") as f:
+                f.write(await file.read())
+            saved_files.append(file_path)
+
+    summary = await summary_generator.generate(requirement)
+
+    async def event_gen():
+        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
+        async for event in stream_generate(requirement, requirement_id, summary, saved_files):
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # draft save endpoint
