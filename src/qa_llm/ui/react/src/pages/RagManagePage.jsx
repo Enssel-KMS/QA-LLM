@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { useOutletContext } from 'react-router-dom';
 
 const INITIAL_DOCUMENTS = [
   { id: 1, name: '로그인 API 명세서', status: 'done', aiEnabled: true },
@@ -14,6 +15,7 @@ const STATUS_CONFIG = {
 };
 
 export default function RagManagePage() {
+  const { isMobile } = useOutletContext();
   const [documents, setDocuments] = useState(INITIAL_DOCUMENTS);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
@@ -61,18 +63,21 @@ export default function RagManagePage() {
   };
 
   return (
-    <div style={styles.page}>
+    <div style={{ ...styles.page, padding: isMobile ? '20px 16px' : '32px 48px' }}>
       <div style={styles.header}>
-        <h2 style={styles.title}>문서 업로드</h2>
-        <p style={styles.subtitle}>
-          요구사항서, 기능 목록, API 명세서를 업로드하여 컨텍스트를 구성합니다 (Document Upload &amp; RAG)
-        </p>
+        <h2 style={{ ...styles.title, fontSize: isMobile ? 18 : 22 }}>문서 업로드</h2>
+        {!isMobile && (
+          <p style={styles.subtitle}>
+            요구사항서, 기능 목록, API 명세서를 업로드하여 컨텍스트를 구성합니다 (Document Upload &amp; RAG)
+          </p>
+        )}
       </div>
 
       {/* Drop Zone */}
       <div
         style={{
           ...styles.dropZone,
+          padding: isMobile ? '32px 16px' : '48px 24px',
           ...(isDragging ? styles.dropZoneActive : {}),
         }}
         onDrop={handleDrop}
@@ -95,8 +100,8 @@ export default function RagManagePage() {
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
         </div>
-        <p style={styles.dropText}>파일을 드래그하여 업로드</p>
-        <p style={styles.dropSubText}>또는 클릭하여 파일 선택</p>
+        {!isMobile && <p style={styles.dropText}>파일을 드래그하여 업로드</p>}
+        <p style={styles.dropSubText}>{isMobile ? '탭하여 파일 선택' : '또는 클릭하여 파일 선택'}</p>
         <button
           style={styles.selectBtn}
           onClick={(e) => {
@@ -110,10 +115,10 @@ export default function RagManagePage() {
       </div>
 
       {/* Stats */}
-      <div style={styles.statsRow}>
-        <StatCard label="전체 문서" value={totalDocs} color="#4f46e5" />
-        <StatCard label="파싱 완료" value={doneDocs} color="#16a34a" />
-        <StatCard label="처리 중" value={processingDocs} color="#d97706" />
+      <div style={{ ...styles.statsRow, flexDirection: isMobile ? 'column' : 'row' }}>
+        <StatCard label="전체 문서" value={totalDocs} color="#4f46e5" isMobile={isMobile} />
+        <StatCard label="파싱 완료" value={doneDocs} color="#16a34a" isMobile={isMobile} />
+        <StatCard label="처리 중" value={processingDocs} color="#d97706" isMobile={isMobile} />
       </div>
 
       {/* Document List */}
@@ -121,6 +126,31 @@ export default function RagManagePage() {
         <h3 style={styles.tableTitle}>업로드된 문서 목록</h3>
         {documents.length === 0 ? (
           <p style={styles.emptyText}>업로드된 문서가 없습니다.</p>
+        ) : isMobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {documents.map((doc) => {
+              const { label } = STATUS_CONFIG[doc.status] || {};
+              return (
+                <div key={doc.id} style={styles.docCard}>
+                  <div style={styles.docCardTop}>
+                    <span style={styles.docCardName}>📄 {doc.name}</span>
+                    <span style={{ ...styles.statusBadge, ...statusBadgeStyle(doc.status) }}>
+                      {label}
+                    </span>
+                  </div>
+                  <div style={styles.docCardBottom}>
+                    <div style={styles.docCardAI}>
+                      <span style={styles.docCardAILabel}>AI 사용</span>
+                      <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
+                    </div>
+                    <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
+                      삭제
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <table style={styles.table}>
             <thead>
@@ -148,10 +178,7 @@ export default function RagManagePage() {
                       <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
                     </td>
                     <td style={{ ...styles.td, textAlign: 'center' }}>
-                      <button
-                        style={styles.deleteBtn}
-                        onClick={() => deleteDocument(doc.id)}
-                      >
+                      <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
                         삭제
                       </button>
                     </td>
@@ -166,9 +193,9 @@ export default function RagManagePage() {
   );
 }
 
-function StatCard({ label, value, color }) {
+function StatCard({ label, value, color, isMobile }) {
   return (
-    <div style={styles.statCard}>
+    <div style={{ ...styles.statCard, flexDirection: isMobile ? 'row' : 'column', justifyContent: isMobile ? 'space-between' : 'flex-start', alignItems: isMobile ? 'center' : 'flex-start' }}>
       <p style={styles.statLabel}>{label}</p>
       <p style={{ ...styles.statValue, color }}>{value}</p>
     </div>
@@ -202,18 +229,16 @@ const styles = {
     maxWidth: 1400,
     width: '100%',
     margin: '0 auto',
-    padding: '32px 48px',
     fontFamily: 'sans-serif',
     color: '#111827',
     boxSizing: 'border-box',
   },
   header: { marginBottom: 24 },
-  title: { fontSize: 22, fontWeight: 700, margin: '0 0 6px' },
+  title: { fontWeight: 700, margin: '0 0 6px' },
   subtitle: { fontSize: 13, color: '#6b7280', margin: 0 },
   dropZone: {
     border: '2px dashed #c7d2fe',
     borderRadius: 12,
-    padding: '48px 24px',
     textAlign: 'center',
     cursor: 'pointer',
     background: '#f8f9ff',
@@ -259,6 +284,7 @@ const styles = {
     border: '1px solid #e5e7eb',
     borderRadius: 12,
     padding: '20px 24px',
+    display: 'flex',
   },
   statLabel: { fontSize: 13, color: '#6b7280', margin: '0 0 8px' },
   statValue: { fontSize: 28, fontWeight: 700, margin: 0 },
@@ -279,14 +305,8 @@ const styles = {
     color: '#6b7280',
     textAlign: 'left',
   },
-  tbodyRow: {
-    borderBottom: '1px solid #f3f4f6',
-  },
-  td: {
-    padding: '14px 12px',
-    fontSize: 14,
-    verticalAlign: 'middle',
-  },
+  tbodyRow: { borderBottom: '1px solid #f3f4f6' },
+  td: { padding: '14px 12px', fontSize: 14, verticalAlign: 'middle' },
   docIcon: { marginRight: 6 },
   statusBadge: {
     display: 'inline-block',
@@ -324,4 +344,28 @@ const styles = {
     fontWeight: 600,
     cursor: 'pointer',
   },
+  // 모바일 카드
+  docCard: {
+    border: '1px solid #e5e7eb',
+    borderRadius: 10,
+    padding: '14px 16px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+    background: '#fafafa',
+  },
+  docCardTop: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  docCardName: { fontSize: 14, fontWeight: 500, flex: 1, wordBreak: 'break-all' },
+  docCardBottom: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  docCardAI: { display: 'flex', alignItems: 'center', gap: 8 },
+  docCardAILabel: { fontSize: 13, color: '#6b7280' },
 };
