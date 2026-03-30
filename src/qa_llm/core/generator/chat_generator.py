@@ -26,11 +26,11 @@ class ChatGenerator:
         intent = classify_intent(message)
         print(f"[ChatGenerator] rule intent = {intent}")
 
-        #  requirement → LLM 안씀
+        #  requirement
         if intent == "requirement":
             return handle_requirement(message)
 
-        # 2. prompt 생성
+        # prompt 생성
         prompt = self.chat_prompt.format(
             intent=intent,
             input=message
@@ -38,5 +38,5 @@ class ChatGenerator:
 
         print("[ChatGenerator] prompt 생성 완료")
 
-        # 3. LLM 호출
+        # LLM 호출
         return llm_client.generate(prompt)

@@ -23,7 +23,7 @@ def generate(request: dict):
             "model": MODEL_NAME,
             "prompt": prompt,
             "stream": False,
-            "think": False,  # thinking 모델에서 thinking 비활성화
+            "think": False, 
             "options": {
                 "temperature": temperature,
                 "top_p": top_p,
