@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from qa_llm.core.workflow.qa_graph import stream_generate
 
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
-from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.schemas.domain.testcases import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 from qa_llm.api.routes.health import router as health_router
 from qa_llm.api.routes.requirements import router as requirements_router

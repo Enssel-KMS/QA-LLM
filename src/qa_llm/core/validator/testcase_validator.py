@@ -1,5 +1,5 @@
 from typing import List
-from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.schemas.domain.testcases import TestCase
 
 
 class TestCaseValidator:
@@ -17,10 +17,10 @@ class TestCaseValidator:
         if not testcase.description:
             errors.append("description이 비어 있습니다")
 
-        if not testcase.steps:
+        if not testcase.test_steps:
             errors.append("steps가 없습니다")
 
-        elif len(testcase.steps) < self.min_steps:
+        elif len(testcase.test_steps) < self.min_steps:
             errors.append("steps 개수가 부족합니다")
 
         if not testcase.expected_result:

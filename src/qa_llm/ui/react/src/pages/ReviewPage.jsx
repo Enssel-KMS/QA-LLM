@@ -11,7 +11,7 @@ const SAMPLE_TESTCASES = [
     title: "OAuth 2.0 인증 흐름 검증",
     description: "OAuth 2.0 인증 코드 흐름을 통한 사용자 인증 성공 여부를 테스트합니다.",
     preconditions: "시스템에 사용자 계정이 존재하고, OAuth 제공자가 설정되어 있어야 합니다.",
-    steps: [
+    test_steps: [
       "로그인 페이지로 이동합니다.",
       "'OAuth로 로그인' 버튼을 클릭합니다.",
       "OAuth 제공자 페이지에서 유효한 자격증명을 입력합니다.",
@@ -27,7 +27,7 @@ const SAMPLE_TESTCASES = [
     title: "60분 후 토큰 만료 검증",
     description: "비활동 상태로 60분 경과 시 인증 토큰이 만료되는지 테스트합니다.",
     preconditions: "사용자가 유효한 토큰으로 인증된 상태이어야 합니다.",
-    steps: [
+    test_steps: [
       "인증 후 액세스 토큰을 획득합니다.",
       "토큰 발급 시각을 기록합니다.",
       "60분 동안 활동 없이 대기합니다.",
@@ -42,7 +42,7 @@ const SAMPLE_TESTCASES = [
     title: "잘못된 자격증명 오류 처리",
     description: "잘못된 사용자명 또는 비밀번호 입력 시 적절한 오류 메시지를 표시하는지 확인합니다.",
     preconditions: "로그인 페이지에 접근 가능한 상태이어야 합니다.",
-    steps: [
+    test_steps: [
       "로그인 페이지로 이동합니다.",
       "잘못된 사용자명을 입력합니다.",
       "잘못된 비밀번호를 입력합니다.",
@@ -58,7 +58,7 @@ const SAMPLE_TESTCASES = [
     title: "비밀번호 재설정 이메일 발송",
     description: "비밀번호 분실 시 이메일로 재설정 링크가 정상 발송되는지 확인합니다.",
     preconditions: "등록된 이메일 계정이 존재해야 합니다.",
-    steps: [
+    test_steps: [
       "로그인 페이지에서 '비밀번호 찾기'를 클릭합니다.",
       "등록된 이메일 주소를 입력합니다.",
       "전송 버튼을 클릭합니다.",
@@ -73,7 +73,7 @@ const SAMPLE_TESTCASES = [
     title: "사용자 프로필 정보 수정",
     description: "로그인된 사용자가 자신의 프로필 정보를 수정할 수 있는지 확인합니다.",
     preconditions: "사용자가 로그인된 상태이어야 합니다.",
-    steps: [
+    test_steps: [
       "프로필 설정 페이지로 이동합니다.",
       "이름 필드를 수정합니다.",
       "저장 버튼을 클릭합니다.",
@@ -126,19 +126,19 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [draft, setDraft] = useState({
     ...tc,
-    steps: (tc.steps || []).map(normalizeStep),
+    test_steps: (tc.test_steps || []).map(normalizeStep),
   });
 
   const ps = PRIORITY_CONFIG[tc.priority] || { label: tc.priority, bg: "#f3f4f6", color: "#6b7280" };
 
   const handleSave = () => { onUpdate(globalIndex, { ...draft }); setIsEditing(false); };
-  const handleCancel = () => { setDraft({ ...tc, steps: (tc.steps || []).map(normalizeStep) }); setIsEditing(false); };
+  const handleCancel = () => { setDraft({ ...tc, test_steps: (tc.test_steps || []).map(normalizeStep) }); setIsEditing(false); };
   const handleStepChange = (i, value) =>
-    setDraft((d) => ({ ...d, steps: d.steps.map((s, idx) => (idx === i ? value : s)) }));
+    setDraft((d) => ({ ...d, test_steps: d.test_steps.map((s, idx) => (idx === i ? value : s)) }));
   const handleAddStep = () =>
-    setDraft((d) => ({ ...d, steps: [...(d.steps || []), ""] }));
+    setDraft((d) => ({ ...d, test_steps: [...(d.test_steps || []), ""] }));
   const handleRemoveStep = (i) =>
-    setDraft((d) => ({ ...d, steps: d.steps.filter((_, idx) => idx !== i) }));
+    setDraft((d) => ({ ...d, test_steps: d.test_steps.filter((_, idx) => idx !== i) }));
 
   const badgeRow = (
     <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
@@ -288,7 +288,7 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
 
         <FieldLabel>테스트 단계</FieldLabel>
         <div style={{ marginBottom: "10px" }}>
-          {(draft.steps || []).map((step, i) => (
+          {(draft.test_steps || []).map((step, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
               <span style={{
                 flexShrink: 0, width: "18px", fontSize: "11px",
@@ -358,7 +358,7 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
   }
 
   // ── 보기 모드 ──────────────────────────────────────────
-  const displaySteps = (tc.steps || []).map(normalizeStep);
+  const displaySteps = (tc.test_steps || []).map(normalizeStep);
 
   return (
     <div style={{
@@ -440,7 +440,7 @@ export default function ReviewPage() {
       req_id: `REQ-${String(Math.floor(i / 2) + 1).padStart(3, "0")}`,
       preconditions: "",
       ...tc,
-      steps: (tc.steps || []).map(normalizeStep),
+      test_steps: (tc.test_steps || []).map(normalizeStep),
     }))
   );
 

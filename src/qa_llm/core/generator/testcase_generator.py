@@ -1,8 +1,8 @@
 import json
 import os
 from qa_llm.core.llm.singleton import llm_client
-from qa_llm.core.schemas.testcase import TestCase
-from qa_llm.core.schemas.scenario import Scenario
+from qa_llm.core.schemas.domain.testcases import TestCase
+from qa_llm.core.schemas.domain.scenarios import Scenario
 
 
 class TestCaseGenerator:
@@ -66,27 +66,27 @@ class TestCaseGenerator:
         
         data.setdefault("title", scenario.title or "")
         data.setdefault("description", scenario.description or "")
-        data.setdefault("steps", [])
+        data.setdefault("test_steps", data.pop("steps", []))
         data.setdefault("expected_result", "")
 
-        
+
         data.pop("id", None)
 
-        
-        if isinstance(data.get("steps"), str):
-            data["steps"] = [data["steps"]]
 
-        elif isinstance(data.get("steps"), list):
+        if isinstance(data.get("test_steps"), str):
+            data["test_steps"] = [data["test_steps"]]
+
+        elif isinstance(data.get("test_steps"), list):
 
             fixed_steps = []
 
-            for step in data["steps"]:
+            for step in data["test_steps"]:
                 if isinstance(step, dict):
                     fixed_steps.append(list(step.values())[0])
                 else:
                     fixed_steps.append(step)
 
-            data["steps"] = fixed_steps
+            data["test_steps"] = fixed_steps
 
         
         if isinstance(data.get("expected_result"), dict):
@@ -122,7 +122,7 @@ class TestCaseGenerator:
             scenario_id=scenario.scenario_id,
             title=scenario.title or "",
             description=scenario.description or "",
-            steps=[],
+            test_steps=[],
             expected_result=""
         )
 

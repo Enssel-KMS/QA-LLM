@@ -115,7 +115,7 @@ function StepIndicator({ processResult, isGenerating }) {
 
 // 테스트케이스 미리보기 카드
 function PreviewCard({ tc, index, isNew }) {
-  const steps = Array.isArray(tc.steps) ? tc.steps.slice(0, 3) : [];
+  const steps = Array.isArray(tc.test_steps) ? tc.test_steps.slice(0, 3) : [];
 
   return (
     <div className={isNew ? "ps-fadein" : ""} style={{
@@ -131,11 +131,11 @@ function PreviewCard({ tc, index, isNew }) {
         {tc.title || tc.testcase_id}
       </div>
       {steps.length > 0 && (
-        <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: "#6b7280", lineHeight: 1.8 }}>
+        <ol style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: "#6b7280", lineHeight: 1.8 }}>
           {steps.map((step, i) => (
             <li key={i}>{typeof step === "string" ? step : step.action || JSON.stringify(step)}</li>
           ))}
-        </ul>
+        </ol>
       )}
       {tc.expected_result && (
         <div style={{ fontSize: 12, color: "#6b7280", marginTop: 6, borderTop: "1px solid #f3f4f6", paddingTop: 6 }}>

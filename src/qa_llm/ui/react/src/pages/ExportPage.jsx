@@ -334,7 +334,7 @@ export default function ExportPage() {
       tc.request_headers || "",
       tc.input_data || "",
       tc.expected_status || "",
-      Array.isArray(tc.steps) ? tc.steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || JSON.stringify(s)}`).join(" | ") : "",
+      Array.isArray(tc.test_steps) ? tc.test_steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || JSON.stringify(s)}`).join(" | ") : "",
       typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result || ""),
     ]);
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
@@ -354,7 +354,7 @@ export default function ExportPage() {
     { key: "request_headers",  label: "Request Headers", w: 140 },
     { key: "input_data",       label: "Input Data",      w: 140 },
     { key: "expected_status",  label: "Expected Status", w: 130 },
-    { key: "steps",            label: "Test Steps",      w: 200 },
+    { key: "test_steps",       label: "Test Steps",      w: 200 },
     { key: "expected_result",  label: "Expected Result", w: 200 },
   ];
 
@@ -465,8 +465,8 @@ export default function ExportPage() {
                   const method = tc.method || "";
                   const methodStyle = METHOD_COLORS[method] || { bg: "#f3f4f6", color: "#374151" };
                   const statusStyle = STATUS_COLORS[tc.expected_status] || { bg: "#f3f4f6", color: "#374151" };
-                  const stepsStr = Array.isArray(tc.steps)
-                    ? tc.steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || ""}`)
+                  const stepsStr = Array.isArray(tc.test_steps)
+                    ? tc.test_steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || ""}`)
                       .join(" · ")
                     : "";
 
