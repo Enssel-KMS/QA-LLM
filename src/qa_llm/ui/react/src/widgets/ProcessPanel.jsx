@@ -1,5 +1,6 @@
 // widgets/ProcessPanel.jsx
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 
 function CheckCircleIcon() {
   return (
@@ -148,6 +149,7 @@ function PreviewCard({ tc, index, isNew }) {
 }
 
 export default function ProcessPanel({ messages, processResult, isGenerating, onGenerate }) {
+  const navigate = useNavigate();
   const testcases = processResult?.testcases || [];
   const hasUserMessages = messages.some((m) => m.role === "user");
   const prevTcLenRef = useRef(0);
@@ -379,6 +381,28 @@ export default function ProcessPanel({ messages, processResult, isGenerating, on
           >
             {isGenerating ? <SpinnerIcon size={16} /> : <SendIcon />}
             시나리오 및 테스트케이스 생성
+          </button>
+          <button
+            onClick={() => navigate("/review")}
+            style={{
+              width: "100%", padding: "10px 0", marginTop: 8,
+              background: "#fff",
+              color: "#374151",
+              border: "1px solid #e5e7eb", borderRadius: 10,
+              fontSize: 13, fontWeight: 600,
+              cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+              transition: "background 0.15s, border-color 0.15s",
+              fontFamily: "inherit",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "#f9fafb"; e.currentTarget.style.borderColor = "#3b82f6"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "#fff"; e.currentTarget.style.borderColor = "#e5e7eb"; }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            테스트 케이스 검토
           </button>
         </div>
       </div>
