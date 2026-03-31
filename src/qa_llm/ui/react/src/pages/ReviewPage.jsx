@@ -371,20 +371,22 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
         {badgeRow}
-        <button onClick={() => setIsEditing(true)} title="수정"
+        <button onClick={() => setIsEditing(true)}
           style={{
-            background: "none", border: "1px solid #e5e7eb",
-            cursor: "pointer", borderRadius: "5px", padding: "4px",
-            color: "#9ca3af", display: "flex", alignItems: "center",
-            flexShrink: 0, transition: "border-color 0.15s, color 0.15s",
+            background: "#eff6ff", border: "1px solid #bfdbfe",
+            cursor: "pointer", borderRadius: "6px", padding: "5px 10px",
+            color: "#2563eb", display: "flex", alignItems: "center", gap: "5px",
+            flexShrink: 0, fontSize: "12px", fontWeight: "600",
+            transition: "background 0.15s, border-color 0.15s", fontFamily: "inherit",
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#9ca3af"; }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = "#dbeafe"; e.currentTarget.style.borderColor = "#93c5fd"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "#eff6ff"; e.currentTarget.style.borderColor = "#bfdbfe"; }}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
+          수정
         </button>
       </div>
 
