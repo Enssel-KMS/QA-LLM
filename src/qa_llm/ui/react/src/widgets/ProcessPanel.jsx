@@ -115,7 +115,6 @@ function StepIndicator({ processResult, isGenerating }) {
 
 // 테스트케이스 미리보기 카드
 function PreviewCard({ tc, index, isNew }) {
-  const badge = PRIORITY_BADGE[tc.priority] || { bg: "#f3f4f6", color: "#6b7280", label: tc.priority || "일반" };
   const steps = Array.isArray(tc.steps) ? tc.steps.slice(0, 3) : [];
 
   return (
@@ -123,14 +122,10 @@ function PreviewCard({ tc, index, isNew }) {
       background: "#fff", border: "1px solid #e5e7eb",
       borderRadius: 8, padding: "10px 14px", marginBottom: 8,
     }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+      <div style={{ marginBottom: 6 }}>
         <span style={{ fontSize: 11, color: "#9ca3af", fontWeight: 500 }}>
           {tc.testcase_id || `TC-${String(index + 1).padStart(3, "0")}`}
         </span>
-        <span style={{
-          fontSize: 11, padding: "2px 8px", borderRadius: 12,
-          background: badge.bg, color: badge.color, fontWeight: 500,
-        }}>{badge.label}</span>
       </div>
       <div style={{ fontSize: 13, fontWeight: 600, color: "#111827", marginBottom: 6 }}>
         {tc.title || tc.testcase_id}
