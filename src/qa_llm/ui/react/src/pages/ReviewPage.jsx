@@ -155,12 +155,6 @@ function TestCaseCard({ tc, globalIndex, onUpdate }) {
       }}>
         {tc.testcase_id}
       </span>
-      <span style={{
-        fontSize: "10px", fontWeight: "600", padding: "1px 7px",
-        borderRadius: "4px", backgroundColor: ps.bg, color: ps.color,
-      }}>
-        {ps.label}
-      </span>
     </div>
   );
 
@@ -500,7 +494,6 @@ export default function ReviewPage() {
               {reqIds.map((reqId) => {
                 const items = reqGroups[reqId];
                 const isActive = selectedReq === reqId;
-                const highCount = items.filter(tc => tc.priority === "HIGH").length;
                 return (
                   <button
                     key={reqId}
@@ -538,17 +531,6 @@ export default function ReviewPage() {
                         ? items[0].title.slice(0, 18) + "…"
                         : items[0]?.title || ""}
                     </div>
-                    {highCount > 0 && (
-                      <div style={{
-                        marginTop: "4px", fontSize: "10px",
-                        color: "#dc2626", display: "flex", alignItems: "center", gap: "3px",
-                      }}>
-                        <svg width="9" height="9" viewBox="0 0 24 24" fill="#dc2626">
-                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                        </svg>
-                        높음 {highCount}건
-                      </div>
-                    )}
                   </button>
                 );
               })}
