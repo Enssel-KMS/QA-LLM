@@ -141,7 +141,7 @@ export default function RagManagePage() {
                   <div style={styles.docCardBottom}>
                     <div style={styles.docCardAI}>
                       <span style={styles.docCardAILabel}>AI 사용</span>
-                      <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
+                      <Toggle enabled={doc.aiEnabled} disabled={doc.status !== 'done'} onToggle={() => toggleAI(doc.id)} />
                     </div>
                     <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
                       삭제
@@ -175,7 +175,7 @@ export default function RagManagePage() {
                       </span>
                     </td>
                     <td style={{ ...styles.td, textAlign: 'center' }}>
-                      <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
+                      <Toggle enabled={doc.aiEnabled} disabled={doc.status !== 'done'} onToggle={() => toggleAI(doc.id)} />
                     </td>
                     <td style={{ ...styles.td, textAlign: 'center' }}>
                       <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
@@ -202,16 +202,18 @@ function StatCard({ label, value, color, isMobile }) {
   );
 }
 
-function Toggle({ enabled, onToggle }) {
+function Toggle({ enabled, disabled, onToggle }) {
   return (
     <button
-      onClick={onToggle}
+      onClick={disabled ? undefined : onToggle}
       style={{
         ...styles.toggle,
-        backgroundColor: enabled ? '#4f46e5' : '#d1d5db',
-        justifyContent: enabled ? 'flex-end' : 'flex-start',
+        backgroundColor: disabled ? '#e5e7eb' : enabled ? '#4f46e5' : '#d1d5db',
+        justifyContent: enabled && !disabled ? 'flex-end' : 'flex-start',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
       }}
-      title={enabled ? 'ON' : 'OFF'}
+      title={disabled ? '처리 완료 후 활성화 가능' : enabled ? 'ON' : 'OFF'}
     >
       <span style={styles.toggleKnob} />
     </button>
