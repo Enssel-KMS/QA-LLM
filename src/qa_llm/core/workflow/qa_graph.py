@@ -7,8 +7,8 @@ from qa_llm.core.generator.testcase_generator import TestCaseGenerator
 from qa_llm.core.validator.testcase_validator import TestCaseValidator
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 
-from qa_llm.core.schemas.scenario import Scenario
-from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.schemas.domain.scenarios import Scenario
+from qa_llm.core.schemas.domain.testcases import TestCase
 
 # RAG imports
 from qa_llm.rag.document_loader import DocumentLoader

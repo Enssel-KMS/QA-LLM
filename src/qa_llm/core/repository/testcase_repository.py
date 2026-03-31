@@ -1,6 +1,6 @@
 from typing import List, Dict
 
-from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.schemas.domain.testcases import TestCase
 
 
 class TestCaseRepository:

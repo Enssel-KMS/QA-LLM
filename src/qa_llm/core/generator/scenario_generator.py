@@ -3,7 +3,7 @@ import os
 from typing import List
 
 from qa_llm.core.llm.client import LLMClient
-from qa_llm.core.schemas.scenario import Scenario
+from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.llm.singleton import llm_client
 
 

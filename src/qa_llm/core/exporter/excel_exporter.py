@@ -4,7 +4,7 @@ from datetime import datetime
 
 from openpyxl import Workbook
 
-from qa_llm.core.schemas.testcase import TestCase
+from qa_llm.core.schemas.domain.testcases import TestCase
 
 
 class ExcelExporter:
@@ -36,7 +36,7 @@ class ExcelExporter:
 
         for tc in testcases:
 
-            steps_str = "\n".join(tc.steps)
+            steps_str = "\n".join(tc.test_steps)
 
             row = [
                 tc.testcase_id or "",

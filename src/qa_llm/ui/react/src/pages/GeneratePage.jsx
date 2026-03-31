@@ -77,11 +77,11 @@ function TestCaseCard({ tc }) {
       {tc.description && (
         <p style={{ fontSize: 13, color: "#6b7280", margin: "0 0 8px", lineHeight: 1.5 }}>{tc.description}</p>
       )}
-      {tc.steps && tc.steps.length > 0 && (
+      {tc.test_steps && tc.test_steps.length > 0 && (
         <div style={{ marginBottom: 8 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}>Steps</div>
           <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "#374151", lineHeight: 1.6 }}>
-            {renderSteps(tc.steps)}
+            {renderSteps(tc.test_steps)}
           </ol>
         </div>
       )}
@@ -121,7 +121,7 @@ function AssistantMessage({ msg }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {msg.loading && (
-          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>테스트케이스 생성 중...</div>
+          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>답변 생성 중...</div>
         )}
         {msg.error && (
           <div style={{
