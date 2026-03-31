@@ -121,7 +121,7 @@ function AssistantMessage({ msg }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {msg.loading && (
-          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>테스트케이스 생성 중...</div>
+          <div style={{ fontSize: 14, color: "#6b7280", padding: "6px 0" }}>답변 생성 중...</div>
         )}
         {msg.error && (
           <div style={{
