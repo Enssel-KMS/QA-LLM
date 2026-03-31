@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
 
 // ── 샘플 데이터 (스토어가 비어있을 때) ────────────────────
@@ -90,13 +90,6 @@ const PRIORITY_CONFIG = {
   LOW:    { label: "낮음", bg: "#d1fae5", color: "#059669" },
 };
 
-// ── 체크리스트 항목 ────────────────────────────────────────
-const CHECKLIST_ITEMS = [
-  { id: "completeness", label: "완전성", desc: "모든 테스트케이스에 완전한 정보가 있음" },
-  { id: "accuracy",    label: "정확성", desc: "테스트케이스가 요구사항을 정확히 반영함" },
-  { id: "clarity",     label: "명확성", desc: "테스트 단계가 명확하고 모호하지 않음" },
-  { id: "traceability",label: "추적성", desc: "모든 요구사항이 테스트케이스로 커버됨" },
-];
 
 // ── 스텝 정규화 ────────────────────────────────────────────
 function normalizeStep(step) {
@@ -128,8 +121,9 @@ const editTextareaStyle = {
 };
 
 // ── 테스트케이스 카드 ──────────────────────────────────────
-function TestCaseCard({ tc, globalIndex, onUpdate }) {
+function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [draft, setDraft] = useState({
     ...tc,
     steps: (tc.steps || []).map(normalizeStep),
@@ -155,12 +149,6 @@ function TestCaseCard({ tc, globalIndex, onUpdate }) {
       }}>
         {tc.testcase_id}
       </span>
-      <span style={{
-        fontSize: "10px", fontWeight: "600", padding: "1px 7px",
-        borderRadius: "4px", backgroundColor: ps.bg, color: ps.color,
-      }}>
-        {ps.label}
-      </span>
     </div>
   );
 
@@ -174,22 +162,107 @@ function TestCaseCard({ tc, globalIndex, onUpdate }) {
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px" }}>
           {badgeRow}
-          <button
-            onClick={handleSave}
-            style={{
-              background: "#3b82f6", border: "none", cursor: "pointer",
-              borderRadius: "6px", padding: "5px 10px",
-              color: "#fff", fontSize: "11px", fontWeight: "600",
-              display: "flex", alignItems: "center", gap: "4px", flexShrink: 0,
-              fontFamily: "inherit",
-            }}
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            저장
-          </button>
+          <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+            <button
+              onClick={handleSave}
+              style={{
+                background: "#3b82f6", border: "none", cursor: "pointer",
+                borderRadius: "6px", padding: "5px 10px",
+                color: "#fff", fontSize: "11px", fontWeight: "600",
+                display: "flex", alignItems: "center", gap: "4px",
+                fontFamily: "inherit",
+              }}
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              저장
+            </button>
+            <button
+              onClick={() => setShowDeleteConfirm(true)}
+              style={{
+                background: "#ef4444", border: "none", cursor: "pointer",
+                borderRadius: "6px", padding: "5px 10px",
+                color: "#fff", fontSize: "11px", fontWeight: "600",
+                display: "flex", alignItems: "center", gap: "4px",
+                fontFamily: "inherit",
+              }}
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+              삭제
+            </button>
+          </div>
         </div>
+
+        {/* 삭제 확인 팝업 */}
+        {showDeleteConfirm && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 1000,
+            backgroundColor: "rgba(0,0,0,0.35)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}
+            onClick={() => setShowDeleteConfirm(false)}
+          >
+            <div style={{
+              background: "#fff", borderRadius: "12px",
+              padding: "24px 24px 20px", width: "300px",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+            }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+                <div style={{
+                  width: "32px", height: "32px", borderRadius: "50%",
+                  backgroundColor: "#fee2e2", flexShrink: 0,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2.5">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                    <path d="M10 11v6M14 11v6" />
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                  </svg>
+                </div>
+                <div style={{ fontSize: "14px", fontWeight: "700", color: "#111827" }}>
+                  테스트케이스 삭제
+                </div>
+              </div>
+              <p style={{ fontSize: "13px", color: "#6b7280", margin: "0 0 20px", lineHeight: "1.6" }}>
+                <strong style={{ color: "#111827" }}>{tc.testcase_id}</strong>를 삭제하시겠습니까?<br />
+                삭제 후에는 복구할 수 없습니다.
+              </p>
+              <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                <button
+                  onClick={() => setShowDeleteConfirm(false)}
+                  style={{
+                    padding: "7px 16px", borderRadius: "7px",
+                    border: "1px solid #e5e7eb", background: "#fff",
+                    fontSize: "12px", fontWeight: "600", color: "#374151",
+                    cursor: "pointer", fontFamily: "inherit",
+                  }}
+                >
+                  취소
+                </button>
+                <button
+                  onClick={() => { setShowDeleteConfirm(false); onDelete(globalIndex); }}
+                  style={{
+                    padding: "7px 16px", borderRadius: "7px",
+                    border: "none", background: "#ef4444",
+                    fontSize: "12px", fontWeight: "600", color: "#fff",
+                    cursor: "pointer", fontFamily: "inherit",
+                  }}
+                >
+                  삭제
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <input
           value={draft.title || ""}
@@ -357,7 +430,8 @@ function TestCaseCard({ tc, globalIndex, onUpdate }) {
 // ── 메인 페이지 ────────────────────────────────────────────
 export default function ReviewPage() {
   const { isMobile } = useOutletContext();
-  const { testcases: storeTestcases } = useQaStore();
+  const { testcases: storeTestcases, setTestcases: setStoreTestcases } = useQaStore();
+  const navigate = useNavigate();
 
   const rawTestcases = storeTestcases.length > 0 ? storeTestcases : SAMPLE_TESTCASES;
 
@@ -383,22 +457,36 @@ export default function ReviewPage() {
 
   const reqIds = useMemo(() => Object.keys(reqGroups), [reqGroups]);
   const [selectedReq, setSelectedReq] = useState(() => reqIds[0] || null);
+  const [checkedReqs, setCheckedReqs] = useState(() => new Set());
 
-  const [checklist, setChecklist] = useState({
-    completeness: false, accuracy: false, clarity: false, traceability: false,
-  });
-  const [saved, setSaved] = useState(false);
+  const allReqsChecked = reqIds.length > 0 && checkedReqs.size === reqIds.length;
+  const someReqsChecked = checkedReqs.size > 0 && !allReqsChecked;
 
-  const checkedCount = Object.values(checklist).filter(Boolean).length;
-  const progress = Math.round((checkedCount / CHECKLIST_ITEMS.length) * 100);
-  const allChecked = checkedCount === CHECKLIST_ITEMS.length;
+  const toggleReqCheck = (reqId, e) => {
+    e.stopPropagation();
+    setCheckedReqs((prev) => {
+      const next = new Set(prev);
+      if (next.has(reqId)) next.delete(reqId); else next.add(reqId);
+      return next;
+    });
+  };
+
+  const toggleAllReqs = () => {
+    setCheckedReqs(allReqsChecked ? new Set() : new Set(reqIds));
+  };
+
+  const handleComplete = () => {
+    const selected = Array.from(checkedReqs).flatMap((reqId) => reqGroups[reqId] || []);
+    setStoreTestcases(selected);
+    navigate("/export");
+  };
 
   const handleUpdate = (globalIndex, updated) => {
     setTestcases((tcs) => tcs.map((tc, i) => (i === globalIndex ? updated : tc)));
-    setSaved(false);
   };
-  const handleSaveDraft = () => { setSaved(true); setTimeout(() => setSaved(false), 2000); };
-  const toggleChecklist = (id) => setChecklist((c) => ({ ...c, [id]: !c[id] }));
+  const handleDelete = (globalIndex) => {
+    setTestcases((tcs) => tcs.filter((_, i) => i !== globalIndex));
+  };
 
   const selectedTestcases = selectedReq ? (reqGroups[selectedReq] || []) : [];
 
@@ -438,42 +526,6 @@ export default function ReviewPage() {
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
-          <button onClick={handleSaveDraft}
-            style={{
-              display: "flex", alignItems: "center", gap: "5px",
-              padding: "6px 12px", borderRadius: "7px",
-              border: "1px solid #e5e7eb", background: "#fff",
-              cursor: "pointer", fontSize: "12px", fontWeight: "600",
-              color: saved ? "#059669" : "#374151",
-              fontFamily: "inherit", transition: "all 0.15s",
-            }}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-              <polyline points="17 21 17 13 7 13 7 21" />
-              <polyline points="7 3 7 8 15 8" />
-            </svg>
-            {saved ? "저장됨" : "임시 저장"}
-          </button>
-          <button disabled={!allChecked}
-            style={{
-              display: "flex", alignItems: "center", gap: "5px",
-              padding: "6px 14px", borderRadius: "7px", border: "none",
-              background: allChecked ? "linear-gradient(135deg, #0ea5e9, #6366f1)" : "#e5e7eb",
-              cursor: allChecked ? "pointer" : "not-allowed",
-              fontSize: "12px", fontWeight: "700",
-              color: allChecked ? "#fff" : "#9ca3af",
-              fontFamily: "inherit",
-              boxShadow: allChecked ? "0 2px 8px rgba(99,102,241,0.3)" : "none",
-            }}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            검토 완료
-          </button>
-        </div>
       </div>
 
       {/* 본문: 3-컬럼 레이아웃 */}
@@ -482,74 +534,117 @@ export default function ReviewPage() {
         {/* 왼쪽: 요구사항 목록 */}
         {!isMobile && (
           <div style={{
-            width: "196px", flexShrink: 0,
+            width: "260px", flexShrink: 0,
             borderRight: "1px solid #e5e7eb",
             backgroundColor: "#ffffff",
             overflowY: "auto",
             display: "flex", flexDirection: "column",
           }}>
+            {/* 헤더 */}
             <div style={{
-              padding: "14px 14px 8px",
+              padding: "10px 14px 0",
               fontSize: "10px", fontWeight: "700", color: "#9ca3af",
               textTransform: "uppercase", letterSpacing: "0.06em",
-              borderBottom: "1px solid #f3f4f6",
             }}>
               요구사항 목록
+            </div>
+            {/* 전체 선택 토글 */}
+            <div style={{ padding: "6px 14px 8px", borderBottom: "1px solid #f3f4f6" }}>
+              <button
+                onClick={toggleAllReqs}
+                style={{
+                  display: "flex", alignItems: "center", gap: "5px",
+                  background: "none", border: "none", cursor: "pointer",
+                  padding: "2px 0", borderRadius: "4px",
+                  fontSize: "11px", fontWeight: "600",
+                  color: allReqsChecked ? "#1d4ed8" : "#6b7280",
+                  fontFamily: "inherit",
+                }}
+              >
+                <div style={{
+                  width: "14px", height: "14px", borderRadius: "3px", flexShrink: 0,
+                  border: `1.5px solid ${allReqsChecked ? "#3b82f6" : someReqsChecked ? "#3b82f6" : "#d1d5db"}`,
+                  backgroundColor: allReqsChecked ? "#3b82f6" : "transparent",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  {allReqsChecked && (
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                  {someReqsChecked && !allReqsChecked && (
+                    <div style={{ width: "7px", height: "1.5px", backgroundColor: "#3b82f6", borderRadius: "1px" }} />
+                  )}
+                </div>
+                {allReqsChecked ? "선택 해제" : "전체 선택"}
+              </button>
             </div>
             <nav style={{ padding: "8px 8px", display: "flex", flexDirection: "column", gap: "2px" }}>
               {reqIds.map((reqId) => {
                 const items = reqGroups[reqId];
                 const isActive = selectedReq === reqId;
-                const highCount = items.filter(tc => tc.priority === "HIGH").length;
+                const isChecked = checkedReqs.has(reqId);
                 return (
-                  <button
+                  <div
                     key={reqId}
                     onClick={() => setSelectedReq(reqId)}
                     style={{
-                      display: "flex", flexDirection: "column", alignItems: "flex-start",
+                      display: "flex", alignItems: "flex-start", gap: "8px",
                       width: "100%", padding: "9px 10px", borderRadius: "7px",
-                      border: "none", cursor: "pointer", textAlign: "left",
+                      cursor: "pointer",
                       backgroundColor: isActive ? "#eff6ff" : "transparent",
-                      transition: "background 0.12s",
+                      transition: "background 0.12s", boxSizing: "border-box",
                     }}
                     onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = "#f8fafc"; }}
-                    onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = "transparent"; }}
+                    onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = isActive ? "#eff6ff" : "transparent"; }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: "6px" }}>
-                      <span style={{
-                        fontSize: "12px", fontWeight: "700",
-                        color: isActive ? "#1d4ed8" : "#374151",
-                        fontFamily: "inherit",
-                      }}>
-                        {reqId}
-                      </span>
-                      <span style={{
-                        fontSize: "10px", fontWeight: "600",
-                        padding: "1px 6px", borderRadius: "10px",
-                        backgroundColor: isActive ? "#dbeafe" : "#f3f4f6",
-                        color: isActive ? "#1d4ed8" : "#6b7280",
-                        flexShrink: 0,
-                      }}>
-                        {items.length}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#9ca3af", marginTop: "2px", fontFamily: "inherit" }}>
-                      {items[0]?.title?.length > 18
-                        ? items[0].title.slice(0, 18) + "…"
-                        : items[0]?.title || ""}
-                    </div>
-                    {highCount > 0 && (
-                      <div style={{
-                        marginTop: "4px", fontSize: "10px",
-                        color: "#dc2626", display: "flex", alignItems: "center", gap: "3px",
-                      }}>
-                        <svg width="9" height="9" viewBox="0 0 24 24" fill="#dc2626">
-                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    {/* 체크박스 */}
+                    <div
+                      onClick={(e) => toggleReqCheck(reqId, e)}
+                      style={{
+                        marginTop: "2px", flexShrink: 0,
+                        width: "14px", height: "14px", borderRadius: "3px",
+                        border: `1.5px solid ${isChecked ? "#3b82f6" : "#d1d5db"}`,
+                        backgroundColor: isChecked ? "#3b82f6" : "#fff",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {isChecked && (
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3">
+                          <polyline points="20 6 9 17 4 12" />
                         </svg>
-                        높음 {highCount}건
+                      )}
+                    </div>
+                    {/* 텍스트 */}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "6px" }}>
+                        <span style={{
+                          fontSize: "12px", fontWeight: "700",
+                          color: isActive ? "#1d4ed8" : "#374151",
+                          fontFamily: "inherit", lineHeight: "1.4",
+                          wordBreak: "keep-all",
+                        }}>
+                          {items[0]?.title?.length > 18
+                            ? items[0].title.slice(0, 18) + "…"
+                            : items[0]?.title || reqId}
+                        </span>
+                        <span style={{
+                          fontSize: "10px", fontWeight: "700",
+                          width: "20px", height: "20px", borderRadius: "50%",
+                          backgroundColor: isActive ? "#dbeafe" : "#f3f4f6",
+                          color: isActive ? "#1d4ed8" : "#6b7280",
+                          flexShrink: 0,
+                          display: "inline-flex", alignItems: "center", justifyContent: "center",
+                        }}>
+                          {items.length}
+                        </span>
                       </div>
-                    )}
-                  </button>
+                      <div style={{ fontSize: "10px", color: "#9ca3af", marginTop: "1px", fontFamily: "inherit" }}>
+                        {reqId}
+                      </div>
+                    </div>
+                  </div>
                 );
               })}
             </nav>
@@ -563,15 +658,12 @@ export default function ReviewPage() {
           backgroundColor: "#f9fafb",
         }}>
           {selectedReq && !isMobile && (
-            <div style={{
-              marginBottom: "14px",
-              display: "flex", alignItems: "center", gap: "8px",
-            }}>
-              <span style={{ fontSize: "13px", fontWeight: "700", color: "#111827" }}>
-                {selectedReq}
+            <div style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "3px" }}>
+              <span style={{ fontSize: "14px", fontWeight: "700", color: "#111827" }}>
+                {selectedTestcases[0]?.title || selectedReq}
               </span>
-              <span style={{ fontSize: "11px", color: "#6b7280" }}>
-                — 테스트케이스 {selectedTestcases.length}개
+              <span style={{ fontSize: "11px", color: "#9ca3af" }}>
+                {selectedReq} · 테스트케이스 {selectedTestcases.length}개
               </span>
             </div>
           )}
@@ -591,7 +683,7 @@ export default function ReviewPage() {
             </div>
           ) : isMobile ? (
             testcases.map((tc, i) => (
-              <TestCaseCard key={tc.testcase_id || i} tc={tc} globalIndex={i} onUpdate={handleUpdate} />
+              <TestCaseCard key={tc.testcase_id || i} tc={tc} globalIndex={i} onUpdate={handleUpdate} onDelete={handleDelete} />
             ))
           ) : (
             selectedTestcases.map((tc) => {
@@ -602,92 +694,130 @@ export default function ReviewPage() {
                   tc={tc}
                   globalIndex={globalIndex}
                   onUpdate={handleUpdate}
+                  onDelete={handleDelete}
                 />
               );
             })
           )}
         </div>
 
-        {/* 오른쪽: 검토 체크리스트 */}
+        {/* 오른쪽: 요구사항 요약 */}
         {!isMobile && (
           <div style={{
             width: "256px", flexShrink: 0,
             borderLeft: "1px solid #e5e7eb",
             backgroundColor: "#ffffff",
             overflowY: "auto",
-            padding: "20px 18px",
+            display: "flex", flexDirection: "column",
           }}>
-            <div style={{ fontSize: "13px", fontWeight: "700", color: "#111827", marginBottom: "3px" }}>
-              검토 체크리스트
-            </div>
-            <div style={{ fontSize: "11px", color: "#9ca3af", marginBottom: "18px" }}>
-              검토 완료 전 모든 항목을 확인하세요
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "11px", marginBottom: "20px" }}>
-              {CHECKLIST_ITEMS.map(({ id, label, desc }) => (
-                <div key={id}
-                  onClick={() => toggleChecklist(id)}
-                  style={{ display: "flex", alignItems: "flex-start", gap: "9px", cursor: "pointer" }}
-                >
-                  <div style={{
-                    width: "16px", height: "16px", flexShrink: 0,
-                    borderRadius: "4px", marginTop: "1px",
-                    border: checklist[id] ? "none" : "2px solid #d1d5db",
-                    background: checklist[id] ? "#3b82f6" : "#fff",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    transition: "all 0.15s",
-                  }}>
-                    {checklist[id] && (
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    )}
-                  </div>
-                  <div>
-                    <div style={{
-                      fontSize: "12px", fontWeight: "600",
-                      color: checklist[id] ? "#3b82f6" : "#374151",
-                    }}>{label}</div>
-                    <div style={{ fontSize: "11px", color: "#9ca3af", marginTop: "1px", lineHeight: "1.4" }}>
-                      {desc}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 진행률 */}
-            <div style={{ marginBottom: "14px" }}>
-              <div style={{
-                display: "flex", justifyContent: "space-between",
-                fontSize: "11px", fontWeight: "600", color: "#374151", marginBottom: "5px",
-              }}>
-                <span>진행률</span>
-                <span>{checkedCount} / {CHECKLIST_ITEMS.length}</span>
-              </div>
-              <div style={{ height: "5px", borderRadius: "3px", backgroundColor: "#f3f4f6", overflow: "hidden" }}>
-                <div style={{
-                  height: "100%", borderRadius: "3px",
-                  width: `${progress}%`,
-                  background: allChecked ? "linear-gradient(90deg, #0ea5e9, #6366f1)" : "#3b82f6",
-                  transition: "width 0.3s ease",
-                }} />
-              </div>
-            </div>
-
-            {/* 안내 메시지 */}
+            {/* 패널 헤더 */}
             <div style={{
-              backgroundColor: allChecked ? "#f0fdf4" : "#f8fafc",
-              border: `1px solid ${allChecked ? "#bbf7d0" : "#e5e7eb"}`,
-              borderRadius: "7px", padding: "10px 12px",
-              fontSize: "11px",
-              color: allChecked ? "#059669" : "#6b7280",
-              lineHeight: "1.5",
+              padding: "10px 16px 0",
+              fontSize: "10px", fontWeight: "700", color: "#9ca3af",
+              textTransform: "uppercase", letterSpacing: "0.06em",
             }}>
-              {allChecked
-                ? "모든 항목이 확인되었습니다. 검토 완료 버튼을 눌러 진행하세요."
-                : "모든 체크리스트 항목을 완료하면 검토를 완료할 수 있습니다."}
+              요구사항 요약
+            </div>
+
+            {checkedReqs.size === 0 ? (
+              <div style={{
+                flex: 1, display: "flex", flexDirection: "column",
+                alignItems: "center", justifyContent: "center",
+                gap: "6px", padding: "24px 16px", color: "#9ca3af",
+              }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="1.5">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M9 12l2 2 4-4" />
+                </svg>
+                <div style={{ fontSize: "12px", textAlign: "center", lineHeight: "1.5" }}>
+                  왼쪽에서 요구사항을<br />선택하세요
+                </div>
+              </div>
+            ) : (
+              <div style={{ flex: 1, overflowY: "auto", padding: "10px 0 0" }}>
+                {Array.from(checkedReqs).map((reqId, idx) => {
+                  const items = reqGroups[reqId] || [];
+                  return (
+                    <div key={reqId}>
+                      {idx > 0 && <div style={{ height: "1px", backgroundColor: "#f3f4f6", margin: "12px 0" }} />}
+
+                      {/* 요구사항 요약 */}
+                      <div style={{ padding: "0 16px 8px" }}>
+                        <div style={{ fontSize: "12px", fontWeight: "700", color: "#111827", lineHeight: "1.4" }}>
+                          {items[0]?.title || reqId}
+                        </div>
+                        <div style={{ fontSize: "10px", color: "#9ca3af", marginTop: "2px" }}>{reqId}</div>
+                      </div>
+
+                      {/* 테스트케이스 목록 */}
+                      <div style={{
+                        margin: "0 10px 4px",
+                        backgroundColor: "#f8fafc", borderRadius: "7px",
+                        padding: "6px 8px",
+                      }}>
+                        <div style={{
+                          fontSize: "10px", fontWeight: "700", color: "#9ca3af",
+                          textTransform: "uppercase", letterSpacing: "0.05em",
+                          marginBottom: "6px",
+                        }}>
+                          테스트케이스
+                        </div>
+                        {items.map((tc) => (
+                          <div key={tc.testcase_id} style={{ padding: "4px 2px" }}>
+                            <div style={{ fontSize: "10px", fontWeight: "600", color: "#9ca3af" }}>
+                              {tc.testcase_id}
+                            </div>
+                            <div style={{ fontSize: "11px", color: "#374151", lineHeight: "1.3", marginTop: "1px" }}>
+                              {tc.title?.length > 24 ? tc.title.slice(0, 24) + "…" : tc.title}
+                            </div>
+                          </div>
+                        ))}
+                        <div style={{
+                          marginTop: "6px", paddingTop: "6px",
+                          borderTop: "1px solid #e5e7eb",
+                          fontSize: "11px", fontWeight: "600", color: "#059669",
+                        }}>
+                          총 {items.length}개
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 검토 완료 버튼 */}
+            <div style={{ padding: "12px 12px 16px", borderTop: "1px solid #f3f4f6" }}>
+              {checkedReqs.size > 0 && (
+                <div style={{
+                  fontSize: "10px", color: "#9ca3af", textAlign: "center",
+                  marginBottom: "8px", lineHeight: "1.4",
+                }}>
+                  문서 내보내기 단계로 이동
+                </div>
+              )}
+              <button
+                onClick={checkedReqs.size > 0 ? handleComplete : undefined}
+                disabled={checkedReqs.size === 0}
+                style={{
+                  width: "100%", padding: "9px",
+                  borderRadius: "8px", border: "none",
+                  background: checkedReqs.size > 0
+                    ? "linear-gradient(135deg, #0ea5e9, #6366f1)"
+                    : "#e5e7eb",
+                  color: checkedReqs.size > 0 ? "#fff" : "#9ca3af",
+                  fontSize: "12px", fontWeight: "700",
+                  cursor: checkedReqs.size > 0 ? "pointer" : "not-allowed",
+                  fontFamily: "inherit",
+                  boxShadow: checkedReqs.size > 0 ? "0 2px 8px rgba(99,102,241,0.25)" : "none",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: "5px",
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                검토 완료
+              </button>
             </div>
           </div>
         )}

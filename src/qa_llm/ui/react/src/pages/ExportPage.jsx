@@ -1,5 +1,6 @@
 // pages/ExportPage.jsx
 import { useState, useMemo } from "react";
+import * as XLSX from "xlsx";
 import { useQaStore } from "../features/qa/store";
 
 // ── 샘플 데이터 ────────────────────────────────────────────
@@ -172,14 +173,14 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
     <div style={{ borderBottom: "1px solid #f3f4f6" }}>
       {/* 요구사항 헤더 */}
       <div style={{
-        display: "flex", alignItems: "center", gap: 8,
+        display: "flex", alignItems: "flex-start", gap: 8,
         padding: "10px 14px", cursor: "pointer",
         background: someSelected || allSelected ? "#eff6ff" : "#fff",
         transition: "background 0.15s",
       }}>
         <button
           onClick={(e) => { e.stopPropagation(); onToggleReq(reqId, reqTcIds); }}
-          style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", flexShrink: 0 }}
+          style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", flexShrink: 0, marginTop: 0 }}
         >
           <CheckboxIcon checked={allSelected} indeterminate={someSelected} />
         </button>
@@ -187,10 +188,19 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
           style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}
           onClick={() => onToggleExpand(reqId)}
         >
-          <span style={{
-            fontSize: 12, fontWeight: 700, color: "#111827",
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1,
-          }}>{reqId}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {testcases[0]?.feature && (
+              <div style={{
+                fontSize: 12, fontWeight: 700, color: "#111827", lineHeight: "16px",
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              }}>{testcases[0].feature}</div>
+            )}
+            <div style={{
+              fontSize: 10, color: "#9ca3af", fontWeight: 500,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              marginTop: 1,
+            }}>{reqId}</div>
+          </div>
           <span style={{
             fontSize: 11, padding: "1px 7px", borderRadius: 10,
             background: allSelected ? "#dbeafe" : "#f3f4f6",
@@ -306,18 +316,18 @@ export default function ExportPage() {
     });
   };
 
-  // CSV 내보내기 (Excel 호환)
-  const exportToExcel = (tcList, filename = "testcases.csv") => {
+  // XLSX 내보내기
+  const exportToExcel = (tcList, filename = "testcases.xlsx") => {
     const headers = [
-      "요구사항 ID", "테스트케이스 ID", "기능", "제목", "시나리오",
+      "요구사항 ID", "테스트케이스 ID", "제목", "기능", "시나리오",
       "API 엔드포인트", "메서드", "요청 헤더", "입력 데이터",
       "예상 상태코드", "테스트 단계", "예상 결과",
     ];
     const rows = tcList.map((tc) => [
       tc.req_id || "",
       tc.testcase_id || "",
-      tc.feature || "",
       tc.title || "",
+      tc.feature || "",
       tc.scenario || tc.description || "",
       tc.api_endpoint || "",
       tc.method || "",
@@ -327,29 +337,23 @@ export default function ExportPage() {
       Array.isArray(tc.steps) ? tc.steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || JSON.stringify(s)}`).join(" | ") : "",
       typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result || ""),
     ]);
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\r\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "TestCases");
+    XLSX.writeFile(wb, filename);
   };
 
   const COLS = [
     { key: "req_id",           label: "Requirement ID",  w: 130 },
     { key: "testcase_id",      label: "TestCase ID",     w: 110 },
-    { key: "feature",          label: "Feature",         w: 100 },
     { key: "title",            label: "Title",           w: 160 },
+    { key: "feature",          label: "Feature",         w: 100 },
     { key: "scenario",         label: "Scenario",        w: 160 },
     { key: "api_endpoint",     label: "API Endpoint",    w: 160 },
     { key: "method",           label: "Method",          w: 80  },
     { key: "request_headers",  label: "Request Headers", w: 140 },
     { key: "input_data",       label: "Input Data",      w: 140 },
-    { key: "expected_status",  label: "Expected Status", w: 110 },
+    { key: "expected_status",  label: "Expected Status", w: 130 },
     { key: "steps",            label: "Test Steps",      w: 200 },
     { key: "expected_result",  label: "Expected Result", w: 200 },
   ];
@@ -423,19 +427,6 @@ export default function ExportPage() {
               총 {selectedTcs.length}개의 테스트케이스
             </div>
           </div>
-          <button
-            onClick={() => exportToExcel(SAMPLE_TESTCASES, "sample_testcases.csv")}
-            style={{
-              display: "flex", alignItems: "center", gap: 6,
-              padding: "8px 14px", background: "#fff",
-              border: "1px solid #e5e7eb", borderRadius: 8,
-              fontSize: 13, color: "#374151", cursor: "pointer", fontFamily: "inherit",
-              fontWeight: 500,
-            }}
-          >
-            <DownloadIcon size={14} />
-            샘플 다운로드
-          </button>
         </div>
 
         {/* 테이블 영역 */}
@@ -497,11 +488,11 @@ export default function ExportPage() {
                           {tc.testcase_id}
                         </span>
                       </td>
-                      <td style={{ padding: "12px 14px", color: "#374151" }}>
-                        <TruncatedCell text={tc.feature || ""} maxW={90} />
-                      </td>
                       <td style={{ padding: "12px 14px", color: "#111827", fontWeight: 500 }}>
                         <TruncatedCell text={tc.title || ""} maxW={148} />
+                      </td>
+                      <td style={{ padding: "12px 14px", color: "#374151" }}>
+                        <TruncatedCell text={tc.feature || ""} maxW={90} />
                       </td>
                       <td style={{ padding: "12px 14px", color: "#6b7280" }}>
                         <TruncatedCell text={tc.scenario || tc.description || ""} maxW={148} />
@@ -527,11 +518,11 @@ export default function ExportPage() {
                       <td style={{ padding: "12px 14px", color: "#6b7280", fontFamily: "monospace", fontSize: 11 }}>
                         <TruncatedCell text={tc.input_data || ""} maxW={128} />
                       </td>
-                      <td style={{ padding: "12px 14px" }}>
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                         {tc.expected_status && (
                           <span style={{
                             display: "inline-block",
-                            padding: "2px 10px", borderRadius: 6, fontSize: 12, fontWeight: 700,
+                            padding: "3px 12px", borderRadius: 6, fontSize: 12, fontWeight: 700,
                             background: statusStyle.bg, color: statusStyle.color,
                           }}>
                             {tc.expected_status}
@@ -566,7 +557,7 @@ export default function ExportPage() {
           </span>
           <button
             className="export-btn"
-            onClick={() => exportToExcel(selectedTcs, "testcases_export.csv")}
+            onClick={() => exportToExcel(selectedTcs, "testcases_export.xlsx")}
             disabled={selectedTcs.length === 0}
             style={{
               display: "flex", alignItems: "center", gap: 8,
@@ -581,7 +572,7 @@ export default function ExportPage() {
             }}
           >
             <DownloadIcon size={15} />
-            전체 내보내기 (Excel)
+            선택한 항목 내보내기
           </button>
         </div>
       </div>

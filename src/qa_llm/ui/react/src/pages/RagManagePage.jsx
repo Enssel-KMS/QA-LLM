@@ -68,7 +68,7 @@ export default function RagManagePage() {
         <h2 style={{ ...styles.title, fontSize: isMobile ? 18 : 22 }}>문서 업로드</h2>
         {!isMobile && (
           <p style={styles.subtitle}>
-            요구사항서, 기능 목록, API 명세서를 업로드하여 컨텍스트를 구성합니다 (Document Upload &amp; RAG)
+            사내 문서를 업로드하면 AI가 이를 기반으로 더 정확한 답변과 테스트 케이스를 생성합니다
           </p>
         )}
       </div>
@@ -117,7 +117,7 @@ export default function RagManagePage() {
       {/* Stats */}
       <div style={{ ...styles.statsRow, flexDirection: isMobile ? 'column' : 'row' }}>
         <StatCard label="전체 문서" value={totalDocs} color="#4f46e5" isMobile={isMobile} />
-        <StatCard label="파싱 완료" value={doneDocs} color="#16a34a" isMobile={isMobile} />
+        <StatCard label="사용 가능" value={doneDocs} color="#16a34a" isMobile={isMobile} />
         <StatCard label="처리 중" value={processingDocs} color="#d97706" isMobile={isMobile} />
       </div>
 
@@ -141,7 +141,7 @@ export default function RagManagePage() {
                   <div style={styles.docCardBottom}>
                     <div style={styles.docCardAI}>
                       <span style={styles.docCardAILabel}>AI 사용</span>
-                      <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
+                      <Toggle enabled={doc.aiEnabled} disabled={doc.status !== 'done'} onToggle={() => toggleAI(doc.id)} />
                     </div>
                     <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
                       삭제
@@ -175,7 +175,7 @@ export default function RagManagePage() {
                       </span>
                     </td>
                     <td style={{ ...styles.td, textAlign: 'center' }}>
-                      <Toggle enabled={doc.aiEnabled} onToggle={() => toggleAI(doc.id)} />
+                      <Toggle enabled={doc.aiEnabled} disabled={doc.status !== 'done'} onToggle={() => toggleAI(doc.id)} />
                     </td>
                     <td style={{ ...styles.td, textAlign: 'center' }}>
                       <button style={styles.deleteBtn} onClick={() => deleteDocument(doc.id)}>
@@ -202,16 +202,18 @@ function StatCard({ label, value, color, isMobile }) {
   );
 }
 
-function Toggle({ enabled, onToggle }) {
+function Toggle({ enabled, disabled, onToggle }) {
   return (
     <button
-      onClick={onToggle}
+      onClick={disabled ? undefined : onToggle}
       style={{
         ...styles.toggle,
-        backgroundColor: enabled ? '#4f46e5' : '#d1d5db',
-        justifyContent: enabled ? 'flex-end' : 'flex-start',
+        backgroundColor: disabled ? '#e5e7eb' : enabled ? '#4f46e5' : '#d1d5db',
+        justifyContent: enabled && !disabled ? 'flex-end' : 'flex-start',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
       }}
-      title={enabled ? 'ON' : 'OFF'}
+      title={disabled ? '처리 완료 후 활성화 가능' : enabled ? 'ON' : 'OFF'}
     >
       <span style={styles.toggleKnob} />
     </button>
