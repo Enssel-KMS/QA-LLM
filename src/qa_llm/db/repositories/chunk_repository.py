@@ -1,0 +1,50 @@
+﻿from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from qa_llm.db.models import ChunkORM
+from qa_llm.rag.schemas import Chunk
+
+
+class ChunkRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def upsert_many(self, chunks: list[Chunk]) -> list[str]:
+        chunk_ids: list[str] = []
+        for chunk in chunks:
+            row = self.upsert(chunk)
+            chunk_ids.append(str(row.chunk_id))
+        return chunk_ids
+
+    def upsert(self, chunk: Chunk) -> ChunkORM:
+        chunk_uuid = UUID(chunk.chunk_id)
+        row = self.db.get(ChunkORM, chunk_uuid)
+        if row is None:
+            row = ChunkORM(
+                chunk_id=chunk_uuid,
+                source_file_name=chunk.source_file_name,
+                source_file_path=chunk.source_file_path,
+                source_file_type=chunk.source_file_type,
+                file_hash=chunk.file_hash,
+                chunk_index=chunk.chunk_index,
+                page_no=chunk.page_no,
+                sheet_name=chunk.sheet_name,
+                heading=chunk.heading,
+                chunk_text=chunk.chunk_text,
+            )
+            self.db.add(row)
+            return row
+
+        row.source_file_name = chunk.source_file_name
+        row.source_file_path = chunk.source_file_path
+        row.source_file_type = chunk.source_file_type
+        row.file_hash = chunk.file_hash
+        row.chunk_index = chunk.chunk_index
+        row.page_no = chunk.page_no
+        row.sheet_name = chunk.sheet_name
+        row.heading = chunk.heading
+        row.chunk_text = chunk.chunk_text
+        return row
