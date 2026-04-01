@@ -70,7 +70,7 @@ class LLMClient:
                 timeout=timeout
             )
 
-            print(f"⏱ LLM 응답 시간: {time.time() - start:.2f}s")
+            print(f"LLM response time: {time.time() - start:.2f}s")
 
             res.raise_for_status()
 
@@ -79,7 +79,7 @@ class LLMClient:
             result = data.get("response", "")
 
             if not result:
-                print("❌ LLM 결과 없음")
+                print("LLM result empty")
                 return ""
 
             return result
@@ -98,7 +98,7 @@ class LLMClient:
                 timeout=timeout
             )
 
-            print(f"⏱ LLM 응답 시간: {time.time() - start:.2f}s")
+            print(f"LLM response time: {time.time() - start:.2f}s")
 
             res.raise_for_status()
 
@@ -108,7 +108,7 @@ class LLMClient:
             result = data.get("result")
 
             if not result:
-                print("❌ LLM 결과 없음")
+                print("LLM result empty")
                 return ""
 
             return result
@@ -145,7 +145,7 @@ class LLMClient:
             end = text.rfind("}") + 1
 
             if start == -1 or end == 0:
-                print("❌ JSON 없음")
+                print("JSON not found")
                 print(text)
                 return None
 
@@ -154,6 +154,7 @@ class LLMClient:
             return json.loads(json_str)
 
         except Exception as e:
-            print("❌ JSON 파싱 실패:", e)
-            print("📄 RAW:", text)
+            print("JSON parse failed:", e)
+            print("RAW:", text)
             return None
+

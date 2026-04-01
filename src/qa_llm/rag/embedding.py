@@ -19,7 +19,7 @@ class Embedder:
         embeddings = []
 
         for chunk in chunks:
-            text = f"passage: {chunk.text}"
+            text = f"passage: {chunk.chunk_text}"
 
             response = requests.post(
                 self.url,

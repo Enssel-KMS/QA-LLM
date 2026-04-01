@@ -1,14 +1,12 @@
-import json
+﻿import json
 import os
 from typing import List
 
-from qa_llm.core.llm.client import LLMClient
 from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.llm.singleton import llm_client
 
 
 class ScenarioGenerator:
-
     def __init__(self):
         self.client = llm_client
         self.prompt_template = self._load_prompt_template()
@@ -16,14 +14,12 @@ class ScenarioGenerator:
     # --------------------------------------------------
     # Prompt Template 로드
     # --------------------------------------------------
-
     def _load_prompt_template(self) -> str:
-
         prompt_path = os.path.join(
             os.path.dirname(__file__),
             "..",
             "prompts",
-            "scenario_prompt.txt"
+            "scenario_prompt.txt",
         )
 
         prompt_path = os.path.abspath(prompt_path)
@@ -34,25 +30,21 @@ class ScenarioGenerator:
     # --------------------------------------------------
     # Baseline Scenario 생성
     # --------------------------------------------------
-
     def generate(
         self,
         requirement: str,
         requirement_id: str,
         timeout: int = 120,
-        num_predict: int | None = None
+        num_predict: int | None = None,
     ) -> List[Scenario]:
-
         prompt = (
-            self.prompt_template
-            .replace("{requirement}", requirement)
-            .replace("{context}", "")
+            self.prompt_template.replace("{requirement}", requirement).replace("{context}", "")
         )
 
         response = self.client.generate(
             prompt,
             timeout=timeout,
-            num_predict=1024
+            num_predict=1024,
         )
 
         print("===== LLM RAW RESPONSE =====")
@@ -64,26 +56,22 @@ class ScenarioGenerator:
     # --------------------------------------------------
     # RAG 기반 Scenario 생성
     # --------------------------------------------------
-
     def generate_with_rag(
         self,
         requirement: str,
         requirement_id: str,
         context: str,
         timeout: int = 120,
-        num_predict: int | None = None
+        num_predict: int | None = None,
     ) -> List[Scenario]:
-
         prompt = (
-            self.prompt_template
-            .replace("{requirement}", requirement)
-            .replace("{context}", context)
+            self.prompt_template.replace("{requirement}", requirement).replace("{context}", context)
         )
 
         response = self.client.generate(
             prompt,
             timeout=timeout,
-            num_predict=1024
+            num_predict=1024,
         )
 
         print("===== LLM RAW RESPONSE (RAG) =====")
@@ -95,51 +83,42 @@ class ScenarioGenerator:
     # --------------------------------------------------
     # LLM 응답 파싱
     # --------------------------------------------------
-
     def _parse_scenarios(
         self,
         response: str,
-        requirement_id: str
+        requirement_id: str,
     ) -> List[Scenario]:
-
         data = self._parse_json_safe(response)
 
         if not isinstance(data, dict) or not data:
-            raise ValueError(f"❌ Scenario JSON 파싱 실패: {response}")
+            raise ValueError(f"Scenario JSON parse failed: {response}")
 
-        
         if "scenarios" not in data:
-            raise ValueError(f"❌ scenarios 키 없음: {data}")
+            raise ValueError(f"'scenarios' key is missing: {data}")
 
-        
         raw_scenarios = data.get("scenarios", [])
 
-        
         if not raw_scenarios:
-            print("❌ scenarios 비어있음")
+            print("scenarios is empty")
             return []
 
         if not isinstance(raw_scenarios, list):
-            print("❌ scenarios 타입 이상:", raw_scenarios)
+            print("scenarios type is invalid:", raw_scenarios)
             return []
 
         scenarios: List[Scenario] = []
 
         for i, item in enumerate(raw_scenarios, start=1):
-
-            
             if not isinstance(item, dict):
-                print("❌ 잘못된 scenario item:", item)
+                print("invalid scenario item:", item)
                 continue
 
             scenario = Scenario(
                 scenario_id=f"SCN-{requirement_id.split('-')[-1]}-{i:02d}",
                 requirement_id=requirement_id,
-
-                
                 title=item.get("title", ""),
                 description=item.get("description", ""),
-                test_perspective=item.get("test_perspective", "")
+                test_perspective=item.get("test_perspective", ""),
             )
 
             scenarios.append(scenario)
@@ -149,21 +128,15 @@ class ScenarioGenerator:
     # --------------------------------------------------
     # JSON 안전 파싱
     # --------------------------------------------------
-
     def _parse_json_safe(self, text: str) -> dict:
-
-        
-
         text = text.replace("```json", "")
         text = text.replace("```", "")
         text = text.strip()
 
         decoder = json.JSONDecoder()
-
         idx = 0
 
         while idx < len(text):
-
             try:
                 obj, end = decoder.raw_decode(text[idx:])
 
@@ -175,5 +148,5 @@ class ScenarioGenerator:
             except json.JSONDecodeError:
                 idx += 1
 
-        print("❌ JSON 파싱 실패")
+        print("JSON parsing failed")
         return {}

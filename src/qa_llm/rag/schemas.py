@@ -1,16 +1,28 @@
-from dataclasses import dataclass
+﻿from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass
 class LoadedDocument:
-    source: str # 파일 이름 
-    page_or_sheet: str # 페이지 또는 엑셀 시트
-    text: str # 실제 텍스트 
-    
-    
+    source_file_name: str
+    source_file_path: str
+    source_file_type: Optional[str]
+    file_hash: Optional[str]
+    page_no: Optional[int]
+    sheet_name: Optional[str]
+    heading: Optional[str]
+    text: str
+
+
 @dataclass
 class Chunk:
     chunk_id: str
-    source: str
-    page_or_sheet: str
-    text: str
+    source_file_name: str
+    source_file_path: str
+    source_file_type: Optional[str]
+    file_hash: Optional[str]
+    chunk_index: int
+    page_no: Optional[int]
+    sheet_name: Optional[str]
+    heading: Optional[str]
+    chunk_text: str
