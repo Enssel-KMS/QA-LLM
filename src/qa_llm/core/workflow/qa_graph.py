@@ -41,6 +41,7 @@ class QAState(TypedDict):
 
     validation_result: bool
     validation_results: Optional[List[dict]]
+    retry_count: int
 
 
 # ==========================================================
@@ -58,6 +59,7 @@ embedder = Embedder()
 store = VectorStore()
 
 retriever = Retriever(store, embedder)
+MAX_VALIDATION_RETRIES = 3
 
 
 # ==========================================================
@@ -97,7 +99,6 @@ def rag_node(state: QAState):
         "retrieved_docs": retrieved_docs,
         "source_chunk_ids": source_chunk_ids,
     }
-
 
 
 # ==========================================================
@@ -142,7 +143,7 @@ def testcase_node(state: QAState):
 
     if not scenarios:
         raise ValueError("No scenarios found in state")
-    
+
     input_requirement = state.get("summary") or state["requirement"]
 
     testcases = []
@@ -192,9 +193,12 @@ def validator_node(state: QAState):
         if not result["valid"]:
             all_valid = False
 
+    current_retry = state.get("retry_count", 0)
+
     return {
         "validation_result": all_valid,
         "validation_results": validation_results,
+        "retry_count": current_retry if all_valid else current_retry + 1,
     }
 
 
@@ -221,6 +225,10 @@ def save_node(state: QAState):
     return state
 
 
+def fail_node(state: QAState):
+    raise ValueError(f"Validation failed after {MAX_VALIDATION_RETRIES} retries")
+
+
 # ==========================================================
 # GRAPH BUILD
 # ==========================================================
@@ -232,6 +240,7 @@ builder.add_node("scenario", scenario_node)
 builder.add_node("testcase", testcase_node)
 builder.add_node("validator", validator_node)
 builder.add_node("save", save_node)
+builder.add_node("fail", fail_node)
 
 
 builder.set_entry_point("rag")
@@ -242,10 +251,11 @@ builder.add_edge("testcase", "validator")
 
 builder.add_conditional_edges(
     "validator",
-    lambda state: "save" if state["validation_result"] else "testcase"
+    lambda state: "save" if state["validation_result"] else ("testcase" if state.get("retry_count", 0) < MAX_VALIDATION_RETRIES else "fail")
 )
 
 builder.add_edge("save", END)
+builder.add_edge("fail", END)
 
 
 graph = builder.compile()
@@ -269,6 +279,7 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
         "testcases": [],
         "validation_result": False,
         "validation_results": [],
+        "retry_count": 0,
     }
 
     try:
@@ -287,7 +298,11 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
         ]
         yield {"type": "scenarios", "data": {"scenarios": scenarios_data}}
 
-        # Testcase node — yield each testcase as it's generated
+        if not scenarios:
+            yield {"type": "error", "data": {"message": "No scenarios generated"}}
+            return
+
+        # Testcase node (yield each testcase as it is generated)
         input_requirement = summary or requirement
         testcases = []
 
@@ -302,6 +317,10 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
             yield {"type": "testcase", "data": {"testcase": tc_data}}
 
         state["testcases"] = testcases
+
+        if not testcases:
+            yield {"type": "error", "data": {"message": "No testcases generated"}}
+            return
 
         # Validator node
         validation_results = []

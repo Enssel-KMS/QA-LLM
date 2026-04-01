@@ -1,6 +1,7 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import csv
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,27 @@ class ExportRequest(BaseModel):
 
 @router.post("")
 def create_export(req: ExportRequest) -> dict:
+    if not req.testcase_ids:
+        raise HTTPException(status_code=400, detail="testcase_ids must not be empty")
+
+    counts = Counter(req.testcase_ids)
+    duplicate_ids = [tc_id for tc_id, count in counts.items() if count > 1]
+    requested_ids = list(counts.keys())
+
     testcase_repo = TestCaseRepository()
-    testcases = testcase_repo.get_many_by_ids(req.testcase_ids)
-    if not testcases:
-        raise HTTPException(status_code=404, detail="No testcases found for export")
+    testcases = testcase_repo.get_many_by_ids(requested_ids)
+    found_ids = {tc.testcase_id for tc in testcases}
+    missing_ids = [tc_id for tc_id in requested_ids if tc_id not in found_ids]
+    if missing_ids:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Some requested testcase_ids do not exist",
+                "missing_ids": missing_ids,
+                "requested_count": len(requested_ids),
+                "found_count": len(testcases),
+            },
+        )
 
     export_type = req.export_type.lower().strip()
     if export_type not in {"xlsx", "csv"}:
@@ -79,6 +97,9 @@ def create_export(req: ExportRequest) -> dict:
         "file_name": row.file_name,
         "file_path": row.file_path,
         "row_count": row.row_count,
+        "requested_count": len(req.testcase_ids),
+        "exported_count": len(testcases),
+        "duplicate_ids_ignored": duplicate_ids,
         "created_at": row.created_at,
     }
 
@@ -105,3 +126,4 @@ def list_exports(limit: int = 20) -> dict:
             for row in rows
         ],
     }
+
