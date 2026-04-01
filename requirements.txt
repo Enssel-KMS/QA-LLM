@@ -1,4 +1,4 @@
-# ===== Core Backend =====
+﻿# ===== Core Backend =====
 fastapi==0.135.1
 uvicorn==0.41.0
 pydantic==2.12.5
@@ -28,6 +28,7 @@ scikit-learn==1.7.2
 # ===== File / Parsing =====
 pypdf==6.8.0
 python-docx==1.2.0
+openpyxl==3.1.5
 
 # ===== API / HTTP =====
 httpx==0.28.1

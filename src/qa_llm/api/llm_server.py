@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+﻿from fastapi import FastAPI
 import requests
 
 app = FastAPI()
@@ -40,7 +40,7 @@ def generate(request: dict):
     result = data.get("response", "").strip()
 
     if not result:
-        print("❌ Ollama response 비어있음, done_reason:", data.get("done_reason"))
+        print("??Ollama response 鍮꾩뼱?덉쓬, done_reason:", data.get("done_reason"))
         return {"result": ""}
 
     return {"result": result}

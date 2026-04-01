@@ -16,6 +16,8 @@ from qa_llm.core.schemas.domain.testcases import TestCase
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 from qa_llm.api.routes.health import router as health_router
 from qa_llm.api.routes.requirements import router as requirements_router
+from qa_llm.api.routes.exports import router as exports_router
+from qa_llm.api.routes.testcases import router as testcases_router
 
 from qa_llm.core.generator.chat_generator import ChatGenerator
 
@@ -41,6 +43,8 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app.include_router(health_router)
 app.include_router(requirements_router)
+app.include_router(exports_router)
+app.include_router(testcases_router)
 
 
 
