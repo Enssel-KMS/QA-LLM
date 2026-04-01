@@ -63,7 +63,20 @@ class ChatRequest(BaseModel):
 @app.post("/chat")
 async def chat(req: ChatRequest):
     answer = await run_in_threadpool(chat_generator.generate, req.message)
-    return {"answer": answer}
+    from qa_llm.core.requirement.handler import requirement
+    return {
+        "answer": answer,
+        "requirements": [requirement] if requirement else []
+    }
+
+# ------------------------------------------------
+# 프론트 requirement 초기화 엔드포인트 추가 
+# ------------------------------------------------
+@app.post("/requirement/reset")
+def reset_requirement():
+    from qa_llm.core.requirement.handler import reset
+    reset()
+    return {"status": "ok"}
 
 # ------------------------------------------------
 # Summary 생성 

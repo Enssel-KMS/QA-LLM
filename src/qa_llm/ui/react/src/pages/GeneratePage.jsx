@@ -110,6 +110,22 @@ function UserMessage({ content }) {
   );
 }
 function AssistantMessage({ msg }) {
+  const renderContent = (content) => {
+    if (!content) return null;
+    return content.split("\n").map((line, i) => {
+      if (line.startsWith("현재 입력된 요구사항")) {
+        return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 4 }}>{line}</div>;
+      }
+      if (/^\d+\./.test(line) || (line.length > 20 && !line.startsWith("추가할") && !line.startsWith("요구사항이"))) {
+        return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 2 }}>{line}</div>;
+      }
+      if (line.trim() === "") {
+        return <div key={i} style={{ height: 8 }} />;
+      }
+      return <div key={i} style={{ color: "#374151", fontSize: 14, lineHeight: 1.8 }}>{line}</div>;
+    });
+  };
+
   return (
     <div style={{ display: "flex", gap: 10, marginBottom: 20, alignItems: "flex-start" }}>
       <div style={{
@@ -131,9 +147,10 @@ function AssistantMessage({ msg }) {
         )}
         {!msg.loading && !msg.error && (
           <>
-            <p style={{ fontSize: 14, color: "#374151", margin: "0 0 12px", lineHeight: 1.6 }}>
-              {msg.content}
-            </p>
+            {/* ✅ <p> 대신 renderContent() 사용 */}
+            <div style={{ fontSize: 14, lineHeight: 1.8, marginBottom: 12 }}>
+              {renderContent(msg.content)}
+            </div>
             {msg.testcases && msg.testcases.map((tc, i) => (
               <TestCaseCard key={i} tc={tc} />
             ))}
@@ -156,6 +173,8 @@ export default function GeneratePage() {
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showApiModal, setShowApiModal]     = useState(false);
 
+  const [requirementList, setRequirementList] = useState([]);
+
   const fileInputRef    = useRef(null);
   const attachBtnRef    = useRef(null);
   const textareaRef     = useRef(null);
@@ -167,6 +186,10 @@ export default function GeneratePage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    fetch("/api/requirement/reset", { method: "POST" });
+  }, []);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -234,6 +257,10 @@ export default function GeneratePage() {
 
       const data = await res.json();
 
+      if (data.requirements) {
+        setRequirementList(data.requirements);
+      }
+
       setMessages((prev) => {
         const newMessages = [...prev];
         newMessages[newMessages.length - 1] = {
@@ -259,15 +286,23 @@ export default function GeneratePage() {
   const handleGenerate = async () => {
     if (isGenerating) return;
 
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
-    if (!lastUserMsg) return;
+    if (requirementList.length === 0) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "아직 저장된 요구사항이 없습니다. 요구사항을 먼저 입력해 주세요.",
+        },
+      ]);
+      return;
+    }
 
     setIsGenerating(true);
     setProcessResult({ summary: null, scenarios: null, testcases: [], done: false, error: null });
 
     try {
       const formData = new FormData();
-      formData.append("requirement", lastUserMsg.content);
+      formData.append("requirement", requirementList[0]);
       formData.append("requirement_id", `REQ-${Date.now()}`);
       files.forEach((file) => formData.append("files", file));
 

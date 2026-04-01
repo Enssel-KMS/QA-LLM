@@ -1,9 +1,32 @@
 from __future__ import annotations
 
+# 임시 메모리 저장
+requirement: str = ""
+
 
 def handle_requirement(message: str) -> str:
-    """
-    requirement 입력은 대화 응답이 아니라 데이터 입력으로 처리한다.
-    현재는 DB 저장 없이 안내 메시지만 반환한다.
-    """
-    return "요구사항이 입력되었습니다. 추가 입력사항이 있으면 계속 작성해주세요."
+    global requirement
+
+    # 이미 입력된 경우 거절
+    if requirement:
+        return '이미 요구사항이 입력되어 있습니다.'
+
+    # 저장
+    requirement = message
+
+    # 메시지 생성
+    lines = [
+        "요구사항이 추가되었습니다.",
+        "",
+        "현재 입력된 요구사항",
+        "",
+        f"{requirement}",
+        "",
+        "추가할 파일이 있으시면 추가하세요. 없으시면 시나리오 및 테스트케이스 생성 버튼을 눌러주세요.",
+    ]
+
+    return "\n".join(lines)
+
+def reset():
+    global requirement
+    requirement = ""
