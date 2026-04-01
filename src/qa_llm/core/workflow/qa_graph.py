@@ -16,6 +16,8 @@ from qa_llm.rag.chunker import Chunker
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 from qa_llm.rag.retriever import Retriever
+from qa_llm.db.repositories.chunk_repository import ChunkRepository
+from qa_llm.db.session import SessionLocal
 
 
 # ==========================================================
@@ -31,12 +33,14 @@ class QAState(TypedDict):
     files: Optional[List[str]]
 
     retrieved_docs: Optional[dict]
+    source_chunk_ids: Optional[List[str]]
 
     scenarios: List[Scenario]
 
     testcases: List[TestCase]
 
     validation_result: bool
+    validation_results: Optional[List[dict]]
 
 
 # ==========================================================
@@ -81,10 +85,17 @@ def rag_node(state: QAState):
 
     store.add(chunks, vectors)
 
+    with SessionLocal() as db:
+        chunk_repo = ChunkRepository(db)
+        chunk_repo.upsert_many(chunks)
+        db.commit()
+
     retrieved_docs = retriever.search(state["requirement"])
+    source_chunk_ids = (retrieved_docs.get("ids") or [[]])[0] if isinstance(retrieved_docs, dict) else []
 
     return {
-        "retrieved_docs": retrieved_docs
+        "retrieved_docs": retrieved_docs,
+        "source_chunk_ids": source_chunk_ids,
     }
 
 
@@ -162,15 +173,28 @@ def validator_node(state: QAState):
         raise ValueError("No testcases found in state")
 
     all_valid = True
+    validation_results: list[dict] = []
 
     for tc in testcases:
         result = validator.validate(tc)
+        validation_results.append(
+            {
+                "testcase_id": tc.testcase_id,
+                "expected_result_testable": result.get("expected_result_testable", False),
+                "steps_executable": result.get("steps_executable", False),
+                "input_valid": result.get("input_valid", False),
+                "status_valid": result.get("status_valid", False),
+                "score": result.get("score"),
+                "decision": result.get("decision", "FAIL"),
+                "issues": result.get("issues"),
+            }
+        )
         if not result["valid"]:
             all_valid = False
-            break
 
     return {
-        "validation_result": all_valid
+        "validation_result": all_valid,
+        "validation_results": validation_results,
     }
 
 
@@ -185,8 +209,14 @@ def save_node(state: QAState):
     if not testcases:
         raise ValueError("No testcases found in state")
 
-    for tc in testcases:
-        repository.save_draft(tc)
+    repository.save_generation(
+        requirement_id=state["requirement_id"],
+        requirement_description=state["requirement"],
+        scenarios=state.get("scenarios", []),
+        testcases=testcases,
+        source_chunk_ids=state.get("source_chunk_ids", []),
+        validation_results=state.get("validation_results", []),
+    )
 
     return state
 
@@ -234,9 +264,11 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
         "summary": summary,
         "files": saved_files,
         "retrieved_docs": None,
+        "source_chunk_ids": [],
         "scenarios": [],
         "testcases": [],
         "validation_result": False,
+        "validation_results": [],
     }
 
     try:
@@ -272,13 +304,37 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
         state["testcases"] = testcases
 
         # Validator node
-        all_valid = all(validator.validate(tc)["valid"] for tc in testcases)
+        validation_results = []
+        all_valid = True
+        for tc in testcases:
+            validation_result = validator.validate(tc)
+            validation_results.append(
+                {
+                    "testcase_id": tc.testcase_id,
+                    "expected_result_testable": validation_result.get("expected_result_testable", False),
+                    "steps_executable": validation_result.get("steps_executable", False),
+                    "input_valid": validation_result.get("input_valid", False),
+                    "status_valid": validation_result.get("status_valid", False),
+                    "score": validation_result.get("score"),
+                    "decision": validation_result.get("decision", "FAIL"),
+                    "issues": validation_result.get("issues"),
+                }
+            )
+            if not validation_result.get("valid", False):
+                all_valid = False
         state["validation_result"] = all_valid
+        state["validation_results"] = validation_results
 
         # Save node
         if all_valid:
-            for tc in testcases:
-                repository.save_draft(tc)
+            repository.save_generation(
+                requirement_id=requirement_id,
+                requirement_description=requirement,
+                scenarios=scenarios,
+                testcases=testcases,
+                source_chunk_ids=state.get("source_chunk_ids", []),
+                validation_results=state.get("validation_results", []),
+            )
 
         yield {"type": "done"}
 
