@@ -1,5 +1,5 @@
 import os
-from qa_llm.core.intent.rule_classifier import classify_intent
+from qa_llm.core.intent.intent_analyzer import analyze_intent
 from qa_llm.core.requirement.handler import handle_requirement
 from qa_llm.core.llm.singleton import llm_client
 
@@ -23,14 +23,17 @@ class ChatGenerator:
 
     def generate(self, message: str) -> str:
 
-        intent = classify_intent(message)
-        print(f"[ChatGenerator] rule intent = {intent}")
+        # intent 분석 
+        intent_result = analyze_intent(message)
+        intent = intent_result.get("intent", "question")
+
+        print(f"[ChatGenerator] intent = {intent}")
 
         #  requirement
         if intent == "requirement":
             return handle_requirement(message)
 
-        # prompt 생성
+        # 나머지는 LLM 응답 생성 
         prompt = self.chat_prompt.format(
             intent=intent,
             input=message

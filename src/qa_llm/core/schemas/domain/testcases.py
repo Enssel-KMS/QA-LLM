@@ -16,6 +16,6 @@ class TestCase(TimeStampMixin):
     expected_status: Optional[int] = None
 
     test_steps: List[str]
-    expected_result: str
+    expected_result: List[str]
 
     review_status: str = "draft"

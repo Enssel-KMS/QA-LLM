@@ -140,8 +140,21 @@ function PreviewCard({ tc, index, isNew }) {
       )}
       {tc.expected_result && (
         <div style={{ fontSize: 12, color: "#6b7280", marginTop: 6, borderTop: "1px solid #f3f4f6", paddingTop: 6 }}>
-          <span style={{ fontWeight: 600, color: "#374151" }}>예상 결과 </span>
-          {typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result)}
+          <span style={{ fontWeight: 600, color: "#374151" }}>예상 결과</span>
+          {(() => {
+            const items = Array.isArray(tc.expected_result)
+              ? tc.expected_result
+              : (() => {
+                  try { return JSON.parse(tc.expected_result); } catch { return [tc.expected_result]; }
+                })();
+            return (
+              <ol style={{ margin: "4px 0 0", paddingLeft: 18, lineHeight: 1.6 }}>
+                {items.map((item, idx) => (
+                  <li key={idx} style={{ marginBottom: 2 }}>{item}</li>
+                ))}
+              </ol>
+            );
+          })()}
         </div>
       )}
     </div>
