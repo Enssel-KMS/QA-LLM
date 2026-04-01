@@ -1,32 +1,74 @@
-from typing import List
+﻿from typing import List
+
 from qa_llm.core.schemas.domain.testcases import TestCase
 
 
 class TestCaseValidator:
-
     def __init__(self):
         self.min_steps = 2
 
     def validate(self, testcase: TestCase) -> dict:
+        issues: List[dict] = []
 
-        errors: List[str] = []
+        expected_result_testable = bool((testcase.expected_result or "").strip())
+        if not expected_result_testable:
+            issues.append(
+                {
+                    "field": "expected_result",
+                    "message": "Expected result is empty or not testable.",
+                    "severity": "HIGH",
+                }
+            )
 
-        if not testcase.title:
-            errors.append("title이 비어 있습니다")
+        steps_executable = bool(testcase.test_steps) and len(testcase.test_steps) >= self.min_steps
+        if steps_executable:
+            steps_executable = all(bool(str(step).strip()) for step in testcase.test_steps)
+        if not steps_executable:
+            issues.append(
+                {
+                    "field": "test_steps",
+                    "message": f"Test steps are not executable (min {self.min_steps} non-empty steps required).",
+                    "severity": "HIGH",
+                }
+            )
 
-        if not testcase.description:
-            errors.append("description이 비어 있습니다")
+        input_valid = True
+        if testcase.input_data is not None and not isinstance(testcase.input_data, dict):
+            input_valid = False
+            issues.append(
+                {
+                    "field": "input_data",
+                    "message": "Input data must be a JSON object when provided.",
+                    "severity": "MEDIUM",
+                }
+            )
 
-        if not testcase.test_steps:
-            errors.append("steps가 없습니다")
+        status_valid = True
+        if testcase.expected_status is not None:
+            status_valid = isinstance(testcase.expected_status, int) and 100 <= testcase.expected_status <= 599
+        if not status_valid:
+            issues.append(
+                {
+                    "field": "expected_status",
+                    "message": "Expected status must be an integer between 100 and 599.",
+                    "severity": "MEDIUM",
+                }
+            )
 
-        elif len(testcase.test_steps) < self.min_steps:
-            errors.append("steps 개수가 부족합니다")
-
-        if not testcase.expected_result:
-            errors.append("expected_result가 없습니다")
+        checks = [expected_result_testable, steps_executable, input_valid, status_valid]
+        score = round((sum(1 for check in checks if check) / len(checks)) * 5, 2)
+        decision = "PASS" if all(checks) else "FAIL"
+        errors = [issue["message"] for issue in issues]
 
         return {
-            "valid": len(errors) == 0,
-            "errors": errors
+            "valid": decision == "PASS",
+            "errors": errors,
+            "expected_result_testable": expected_result_testable,
+            "steps_executable": steps_executable,
+            "input_valid": input_valid,
+            "status_valid": status_valid,
+            "score": score,
+            "decision": decision,
+            "issues": issues,
         }
+

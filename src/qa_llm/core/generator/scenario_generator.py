@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 from typing import List
 
@@ -14,7 +14,7 @@ class ScenarioGenerator:
         self.prompt_template = self._load_prompt_template()
 
     # --------------------------------------------------
-    # Prompt Template 로드
+    # Prompt Template 濡쒕뱶
     # --------------------------------------------------
 
     def _load_prompt_template(self) -> str:
@@ -32,7 +32,7 @@ class ScenarioGenerator:
             return f.read()
 
     # --------------------------------------------------
-    # Baseline Scenario 생성
+    # Baseline Scenario ?앹꽦
     # --------------------------------------------------
 
     def generate(
@@ -62,7 +62,7 @@ class ScenarioGenerator:
         return self._parse_scenarios(response, requirement_id)
 
     # --------------------------------------------------
-    # RAG 기반 Scenario 생성
+    # RAG 湲곕컲 Scenario ?앹꽦
     # --------------------------------------------------
 
     def generate_with_rag(
@@ -93,7 +93,7 @@ class ScenarioGenerator:
         return self._parse_scenarios(response, requirement_id)
 
     # --------------------------------------------------
-    # LLM 응답 파싱
+    # LLM ?묐떟 ?뚯떛
     # --------------------------------------------------
 
     def _parse_scenarios(
@@ -105,22 +105,22 @@ class ScenarioGenerator:
         data = self._parse_json_safe(response)
 
         if not isinstance(data, dict) or not data:
-            raise ValueError(f"❌ Scenario JSON 파싱 실패: {response}")
+            raise ValueError(f"??Scenario JSON ?뚯떛 ?ㅽ뙣: {response}")
 
         
         if "scenarios" not in data:
-            raise ValueError(f"❌ scenarios 키 없음: {data}")
+            raise ValueError(f"??scenarios ???놁쓬: {data}")
 
         
         raw_scenarios = data.get("scenarios", [])
 
         
         if not raw_scenarios:
-            print("❌ scenarios 비어있음")
+            print("??scenarios 鍮꾩뼱?덉쓬")
             return []
 
         if not isinstance(raw_scenarios, list):
-            print("❌ scenarios 타입 이상:", raw_scenarios)
+            print("??scenarios ????댁긽:", raw_scenarios)
             return []
 
         scenarios: List[Scenario] = []
@@ -129,7 +129,7 @@ class ScenarioGenerator:
 
             
             if not isinstance(item, dict):
-                print("❌ 잘못된 scenario item:", item)
+                print("???섎せ??scenario item:", item)
                 continue
 
             scenario = Scenario(
@@ -147,7 +147,7 @@ class ScenarioGenerator:
         return scenarios
 
     # --------------------------------------------------
-    # JSON 안전 파싱
+    # JSON ?덉쟾 ?뚯떛
     # --------------------------------------------------
 
     def _parse_json_safe(self, text: str) -> dict:
@@ -175,5 +175,5 @@ class ScenarioGenerator:
             except json.JSONDecodeError:
                 idx += 1
 
-        print("❌ JSON 파싱 실패")
+        print("??JSON ?뚯떛 ?ㅽ뙣")
         return {}

@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 from qa_llm.core.llm.singleton import llm_client
 from qa_llm.core.schemas.domain.testcases import TestCase
@@ -35,9 +35,9 @@ class TestCaseGenerator:
 
         
         scenario_text = f"""
-        시나리오 제목: {scenario.title or ""}
-        설명: {scenario.description or ""}
-        테스트 관점: {scenario.test_perspective or ""}
+        ?쒕굹由ъ삤 ?쒕ぉ: {scenario.title or ""}
+        ?ㅻ챸: {scenario.description or ""}
+        ?뚯뒪??愿?? {scenario.test_perspective or ""}
         """
 
         prompt = (
@@ -60,7 +60,7 @@ class TestCaseGenerator:
 
         
         if not isinstance(data, dict):
-            print("❌ testcase JSON 구조 아님:", data)
+            print("??testcase JSON 援ъ“ ?꾨떂:", data)
             return self._empty_testcase(scenario)
 
         
@@ -98,13 +98,12 @@ class TestCaseGenerator:
         try:
             testcase = TestCase(
                 testcase_id=self._generate_testcase_id(scenario),
-                requirement_id=scenario.requirement_id,
                 scenario_id=scenario.scenario_id,
                 **data
             )
         except Exception as e:
             
-            print("❌ TestCase 생성 실패:", e)
+            print("??TestCase ?앹꽦 ?ㅽ뙣:", e)
             return self._empty_testcase(scenario)
 
         return testcase
@@ -118,7 +117,6 @@ class TestCaseGenerator:
     def _empty_testcase(self, scenario: Scenario) -> TestCase:
         return TestCase(
             testcase_id=self._generate_testcase_id(scenario),
-            requirement_id=scenario.requirement_id,
             scenario_id=scenario.scenario_id,
             title=scenario.title or "",
             description=scenario.description or "",
@@ -150,7 +148,8 @@ class TestCaseGenerator:
             except json.JSONDecodeError:
                 idx += 1
 
-        print("❌ JSON 파싱 실패:", text)
+        print("??JSON ?뚯떛 ?ㅽ뙣:", text)
 
         
         return {}
+

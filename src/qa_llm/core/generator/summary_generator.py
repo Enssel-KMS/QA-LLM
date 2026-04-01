@@ -1,4 +1,4 @@
-import os
+﻿import os
 import json
 import re
 
@@ -34,7 +34,7 @@ class RequirementSummaryGenerator:
     async def generate(
         self,
         requirement: str,
-        context: str = "없음",
+        context: str = "?놁쓬",
         timeout: int = 300,
         num_predict: int | None = None
     ) -> str:
@@ -70,10 +70,11 @@ class RequirementSummaryGenerator:
 
             summary = data.get("summary")
             if not isinstance(summary, str):
-                raise ValueError(f"summary 필드 없음 또는 잘못된 형식: {data}")
+                raise ValueError(f"summary ?꾨뱶 ?놁쓬 ?먮뒗 ?섎せ???뺤떇: {data}")
 
             return summary.strip()
 
         except Exception as e:
-            print("❌ JSON 파싱 실패:", json_text)
-            raise ValueError(f"요구사항 분석 중 JSON 파싱 실패: {e}\nLLM 응답: {json_text[:200]}")
+            print("??JSON ?뚯떛 ?ㅽ뙣:", json_text)
+            raise ValueError(f"?붽뎄?ы빆 遺꾩꽍 以?JSON ?뚯떛 ?ㅽ뙣: {e}\nLLM ?묐떟: {json_text[:200]}")
+
