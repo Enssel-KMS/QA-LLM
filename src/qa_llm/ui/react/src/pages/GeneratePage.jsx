@@ -56,6 +56,19 @@ function TestCaseCard({ tc }) {
       return <li key={i}>{JSON.stringify(step)}</li>;
     });
   };
+  const parsedExpected =
+    typeof tc.expected_result === "string" &&
+    tc.expected_result.startsWith("[")
+      ? (() => {
+          try {
+            return JSON.parse(tc.expected_result);
+          } catch {
+            return [tc.expected_result];
+          }
+        })()
+      : Array.isArray(tc.expected_result)
+      ? tc.expected_result
+      : [tc.expected_result];
 
   return (
     <div style={{
@@ -86,9 +99,25 @@ function TestCaseCard({ tc }) {
         </div>
       )}
       {tc.expected_result && (
-        <div style={{ fontSize: 13, color: "#059669", borderTop: "1px solid #f3f4f6", paddingTop: 8 }}>
-          <strong>Expected:</strong>{" "}
-          {typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result)}
+        <div style={{
+          fontSize: 13,
+          color: "#059669",
+          borderTop: "1px solid #f3f4f6",
+          paddingTop: 8
+        }}>
+          <strong>Expected:</strong>
+
+          <ol style={{
+            margin: "4px 0 0",
+            paddingLeft: 18,
+            lineHeight: 1.6
+          }}>
+            {parsedExpected.map((item, idx) => (
+              <li key={idx} style={{ marginBottom: 4 }}>
+                {item}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </div>

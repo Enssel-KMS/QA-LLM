@@ -19,7 +19,7 @@ class LLMClient:
         api_key: str = "local",
         temperature: float = 0.2,
         top_p: float = 0.9,
-        num_predict: int = 256,
+        num_predict: int = 2048,
         seed: int | None = 42,
         provider: str | None = None,
     ):
