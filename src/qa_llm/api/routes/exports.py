@@ -75,7 +75,7 @@ def create_export(req: ExportRequest) -> dict:
                         tc.description or "",
                         tc.expected_status if tc.expected_status is not None else "",
                         " | ".join(tc.test_steps or []),
-                        tc.expected_result,
+                        " | ".join(tc.expected_result or []),
                         tc.review_status,
                     ]
                 )
@@ -126,4 +126,5 @@ def list_exports(limit: int = 20) -> dict:
             for row in rows
         ],
     }
+
 
