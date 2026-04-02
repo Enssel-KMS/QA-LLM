@@ -1,4 +1,4 @@
-﻿from typing import List
+from typing import List
 
 from qa_llm.core.schemas.domain.testcases import TestCase
 
@@ -10,12 +10,15 @@ class TestCaseValidator:
     def validate(self, testcase: TestCase) -> dict:
         issues: List[dict] = []
 
-        expected_result_testable = bool((testcase.expected_result or "").strip())
+        expected_result = testcase.expected_result or []
+        expected_result_testable = bool(expected_result) and all(
+            bool(str(item).strip()) for item in expected_result
+        )
         if not expected_result_testable:
             issues.append(
                 {
                     "field": "expected_result",
-                    "message": "Expected result is empty or not testable.",
+                    "message": "Expected result must be a non-empty list of testable strings.",
                     "severity": "HIGH",
                 }
             )
@@ -71,4 +74,3 @@ class TestCaseValidator:
             "decision": decision,
             "issues": issues,
         }
-

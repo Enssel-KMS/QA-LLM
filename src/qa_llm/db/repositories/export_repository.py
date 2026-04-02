@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import uuid
 from pathlib import Path
@@ -29,7 +29,7 @@ class ExportRepository:
             file_path=str(path_obj),
             row_count=row_count,
             exported_by=exported_by,
-            export_context=export_context,
+            export_context=export_context or {},
         )
         self.db.add(row)
         return row
@@ -41,3 +41,4 @@ class ExportRepository:
             .limit(limit)
             .all()
         )
+

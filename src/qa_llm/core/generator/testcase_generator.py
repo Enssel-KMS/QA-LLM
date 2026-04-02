@@ -1,4 +1,4 @@
-﻿import json
+import json
 import os
 
 from qa_llm.core.llm.singleton import llm_client
@@ -68,7 +68,7 @@ class TestCaseGenerator:
         data.setdefault("title", scenario.title or "")
         data.setdefault("description", scenario.description or "")
         data.setdefault("test_steps", data.pop("steps", []))
-        data.setdefault("expected_result", "")
+        data.setdefault("expected_result", [])
 
         data.pop("id", None)
 
@@ -84,8 +84,7 @@ class TestCaseGenerator:
                     fixed_steps.append(step)
             data["test_steps"] = fixed_steps
 
-        if isinstance(data.get("expected_result"), dict):
-            data["expected_result"] = json.dumps(data["expected_result"], ensure_ascii=False)
+        data["expected_result"] = self._normalize_expected_result(data.get("expected_result"))
 
         try:
             testcase = TestCase(
@@ -103,6 +102,19 @@ class TestCaseGenerator:
         scenario_suffix = scenario.scenario_id.replace("SCN-", "")
         return f"TC-{scenario_suffix}-01"
 
+    @staticmethod
+    def _normalize_expected_result(value) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return [str(v).strip() for v in value if str(v).strip()]
+        if isinstance(value, dict):
+            text = json.dumps(value, ensure_ascii=False)
+            return [text] if text else []
+
+        text = str(value).strip()
+        return [text] if text else []
+
     # --------------------------------------------------
     # 최소 스키마 fallback testcase
     # --------------------------------------------------
@@ -113,7 +125,7 @@ class TestCaseGenerator:
             title=scenario.title or "",
             description=scenario.description or "",
             test_steps=[],
-            expected_result="",
+            expected_result=[],
         )
 
     # --------------------------------------------------

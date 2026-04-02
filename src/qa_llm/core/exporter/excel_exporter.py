@@ -43,7 +43,7 @@ class ExcelExporter:
                 tc.title,
                 tc.description,
                 steps_str,
-                tc.expected_result
+                "\n".join(tc.expected_result or [])
             ]
 
             ws.append(row)

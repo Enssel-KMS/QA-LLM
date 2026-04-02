@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -73,7 +73,7 @@ class TestCaseORM(Base):
     input_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     expected_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     test_steps: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
-    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     review_status: Mapped[str] = mapped_column(String(30), nullable=False, server_default=text("'draft'"))
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
@@ -160,3 +160,4 @@ class ExportORM(Base):
     __table_args__ = (
         CheckConstraint("export_type IN ('xlsx', 'csv')", name="chk_exports_type"),
     )
+

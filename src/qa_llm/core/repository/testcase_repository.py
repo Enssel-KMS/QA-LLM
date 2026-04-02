@@ -1,4 +1,4 @@
-﻿from qa_llm.core.schemas.domain.scenarios import Scenario
+from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.schemas.domain.testcases import TestCase
 from qa_llm.db.repositories.requirement_repository import RequirementRepository
 from qa_llm.db.repositories.scenario_repository import ScenarioRepository
@@ -113,6 +113,24 @@ class TestCaseRepository:
         return ordered
 
     @staticmethod
+    def _normalize_expected_result(value) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, list):
+            result: list[str] = []
+            for item in value:
+                if isinstance(item, list):
+                    result.extend(TestCaseRepository._normalize_expected_result(item))
+                else:
+                    text = str(item).strip()
+                    if text:
+                        result.append(text)
+            return result
+
+        text = str(value).strip()
+        return [text] if text else []
+
+    @staticmethod
     def _to_domain(row) -> TestCase:
         return TestCase(
             testcase_id=row.testcase_id,
@@ -123,7 +141,7 @@ class TestCaseRepository:
             input_data=row.input_data,
             expected_status=row.expected_status,
             test_steps=list(row.test_steps or []),
-            expected_result=row.expected_result,
+            expected_result=TestCaseRepository._normalize_expected_result(row.expected_result),
             review_status=row.review_status,
             created_at=row.created_at,
             updated_at=row.updated_at,
