@@ -23,8 +23,6 @@ class DocumentLoader:
             docs = self._load_docx(path, file_hash)
         elif suffix == ".xlsx":
             docs = self._load_xlsx(path, file_hash)
-        elif suffix == ".txt":
-            docs = self._load_txt(path, file_hash)
         else:
             raise ValueError(f"Unsupported file type: {suffix}")
 
@@ -44,6 +42,10 @@ class DocumentLoader:
 
         for i, page in enumerate(reader.pages, start=1):
             text = page.extract_text()
+
+            if text:
+                text = " ".join(text.split())
+
             if text and text.strip():
                 docs.append(
                     LoadedDocument(
@@ -62,23 +64,46 @@ class DocumentLoader:
 
     def _load_docx(self, path: Path, file_hash: str) -> List[LoadedDocument]:
         doc = Document(str(path))
-        docs: list[LoadedDocument] = []
+        docs = []
 
-        for i, paragraph in enumerate(doc.paragraphs, start=1):
+        current_heading = None
+        current_texts = []
+
+        for paragraph in doc.paragraphs:
             text = paragraph.text.strip()
-            if text:
-                docs.append(
-                    LoadedDocument(
+            if not text:
+                continue
+
+            if paragraph.style.name.startswith("Heading"):
+                if current_texts:
+                    docs.append(LoadedDocument(
                         source_file_name=path.name,
                         source_file_path=str(path.resolve()),
-                        source_file_type=path.suffix.lower().lstrip("."),
+                        source_file_type="docx",
                         file_hash=file_hash,
                         page_no=None,
                         sheet_name=None,
-                        heading=f"paragraph_{i}",
-                        text=text,
-                    )
-                )
+                        heading=current_heading,
+                        text=" ".join(current_texts),
+                    ))
+                    current_texts = []
+
+                current_heading = text
+
+            else:
+                current_texts.append(text)
+
+        if current_texts:
+            docs.append(LoadedDocument(
+                source_file_name=path.name,
+                source_file_path=str(path.resolve()),
+                source_file_type="docx",
+                file_hash=file_hash,
+                page_no=None,
+                sheet_name=None,
+                heading=current_heading,
+                text=" ".join(current_texts),
+            ))
 
         return docs
 
@@ -88,8 +113,12 @@ class DocumentLoader:
 
         for sheet_name, df in sheets.items():
             df = df.fillna("")
+            columns = df.columns
+
             for i, row in enumerate(df.values, start=1):
-                row_text = " ".join(str(x) for x in row).strip()
+                row_text = " | ".join(
+                    f"{col}: {val}" for col, val in zip(columns, row)
+                ).strip()
                 if row_text:
                     docs.append(
                         LoadedDocument(
@@ -99,29 +128,10 @@ class DocumentLoader:
                             file_hash=file_hash,
                             page_no=None,
                             sheet_name=sheet_name,
-                            heading=None,
+                            heading=f"row_{i}",
                             text=row_text,
                         )
                     )
 
         return docs
 
-    def _load_txt(self, path: Path, file_hash: str) -> List[LoadedDocument]:
-        with open(path, "r", encoding="utf-8") as f:
-            text = f.read().strip()
-
-        if not text:
-            return []
-
-        return [
-            LoadedDocument(
-                source_file_name=path.name,
-                source_file_path=str(path.resolve()),
-                source_file_type=path.suffix.lower().lstrip("."),
-                file_hash=file_hash,
-                page_no=None,
-                sheet_name=None,
-                heading=None,
-                text=text,
-            )
-        ]
