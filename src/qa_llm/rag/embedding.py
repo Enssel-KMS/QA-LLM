@@ -35,7 +35,7 @@ class Embedder:
         self.max_retries = max_retries
         self.fail_fast = fail_fast
         self._use_prefix = model_name in _PREFIX_MODELS
-        self._session = requests.Session()  # TCP 연결 재사용
+        self._session = requests.Session() 
 
     def _build_prompt(self, text: str, is_query: bool) -> str:
         if not self._use_prefix:
@@ -50,7 +50,7 @@ class Embedder:
                     self.url,
                     json={
                         "model": self.model_name,
-                        "prompt": text,          # ← 수정: "input" → "prompt"
+                        "prompt": text,          
                     },
                     timeout=self.timeout,
                 )
@@ -62,7 +62,7 @@ class Embedder:
             except Exception as e:
                 last_error = e
                 if attempt < self.max_retries - 1:
-                    wait = 2 ** attempt          # 1s → 2s → 4s 지수 백오프
+                    wait = 2 ** attempt          
                     logger.warning(
                         "임베딩 재시도 (%d/%d), %.1fs 후: %s",
                         attempt + 1,
