@@ -1,5 +1,5 @@
 ﻿from pathlib import Path
-from typing import List
+from typing import Iterable, List, Sequence
 
 import chromadb
 
@@ -10,38 +10,174 @@ DB_PATH = BASE_DIR / "project_data" / "vector_db" / "chroma"
 
 
 class VectorStore:
-    def __init__(self):
+    COLLECTION_NAME = "qa_documents"
+
+    def __init__(self) -> None:
         self.client = chromadb.PersistentClient(path=str(DB_PATH))
-        self.collection = self.client.get_or_create_collection(name="qa_documents")
+        self.collection = self.client.get_or_create_collection(
+            name=self.COLLECTION_NAME
+        )
 
-    def add(self, chunks: List[Chunk], embeddings):
+    def add(self, chunks: List[Chunk], embeddings: Sequence[Sequence[float]]) -> int:
         if not chunks:
-            return
+            return 0
 
-        source_path = chunks[0].source_file_path
-        self.collection.delete(where={"source_file_path": source_path})
+        self._validate_chunks(chunks)
+        embedding_lists = self._validate_embeddings(chunks, embeddings)
+
+        source_file_path = chunks[0].source_file_path
+        file_hash = chunks[0].file_hash
+
+        if self.is_up_to_date(source_file_path, file_hash):
+            return 0
+
+        existing_ids = self._get_all_ids_by_source_file_path(source_file_path)
+        new_ids = {chunk.chunk_id for chunk in chunks}
+        orphan_ids = existing_ids - new_ids
+
+        if orphan_ids:
+            self.collection.delete(ids=list(orphan_ids))
 
         documents = [chunk.chunk_text for chunk in chunks]
-
-        metadatas = [
-            {
-                "source_file_name": chunk.source_file_name,
-                "source_file_path": chunk.source_file_path,
-                "source_file_type": chunk.source_file_type,
-                "file_hash": chunk.file_hash,
-                "chunk_index": chunk.chunk_index,
-                "page_no": chunk.page_no,
-                "sheet_name": chunk.sheet_name,
-                "heading": chunk.heading,
-            }
-            for chunk in chunks
-        ]
-
+        metadatas = [self._build_metadata(chunk) for chunk in chunks]
         ids = [chunk.chunk_id for chunk in chunks]
 
-        self.collection.add(
-            documents=documents,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            ids=ids,
+        try:
+            self.collection.upsert(
+                documents=documents,
+                embeddings=embedding_lists,
+                metadatas=metadatas,
+                ids=ids,
+            )
+        except Exception as e:
+            raise RuntimeError(f"[VectorStore] upsert 실패: {e}") from e
+
+        return len(chunks)
+
+    def _get_all_ids_by_source_file_path(self, source_file_path: str) -> set:
+        all_ids = set()
+        offset = 0
+        batch_size = 1000
+
+        while True:
+            result = self.collection.get(
+                where={"source_file_path": source_file_path},
+                limit=batch_size,
+                offset=offset,
+                include=["ids"],
+            )
+
+            ids = result.get("ids", [])
+            if not ids:
+                break
+
+            all_ids.update(ids)
+
+            if len(ids) < batch_size:
+                break
+
+            offset += batch_size
+
+        return all_ids
+
+    def delete_by_source_file_path(self, source_file_path: str) -> None:
+        if not source_file_path:
+            raise ValueError("source_file_path는 비어 있을 수 없습니다.")
+
+        self.collection.delete(where={"source_file_path": source_file_path})
+
+    def get_by_source_file_path(self, source_file_path: str, limit: int = 1000) -> dict:
+        if not source_file_path:
+            raise ValueError("source_file_path는 비어 있을 수 없습니다.")
+
+        return self.collection.get(
+            where={"source_file_path": source_file_path},
+            limit=limit,
+            include=["documents", "metadatas"],
         )
+
+    def exists_by_source_file_path(self, source_file_path: str) -> bool:
+        result = self.get_by_source_file_path(source_file_path, limit=1)
+        return len(result.get("ids", [])) > 0
+
+    def is_up_to_date(self, source_file_path: str, file_hash: str) -> bool:
+        result = self.get_by_source_file_path(source_file_path, limit=1)
+        metadatas = result.get("metadatas", [])
+
+        if not metadatas:
+            return False
+
+        return metadatas[0].get("file_hash") == file_hash
+
+    def _validate_chunks(self, chunks: List[Chunk]) -> None:
+        if not chunks:
+            raise ValueError("chunks가 비어 있습니다.")
+
+        source_file_paths = {chunk.source_file_path for chunk in chunks}
+        if len(source_file_paths) != 1:
+            raise ValueError("동일 파일 chunk만 전달해야 합니다.")
+
+        chunk_ids = [chunk.chunk_id for chunk in chunks]
+        if len(chunk_ids) != len(set(chunk_ids)):
+            raise ValueError("중복 chunk_id 존재")
+
+        for idx, chunk in enumerate(chunks):
+            if not chunk.chunk_id:
+                raise ValueError(f"chunks[{idx}].chunk_id가 비어 있습니다.")
+            if not chunk.chunk_text or not chunk.chunk_text.strip():
+                raise ValueError(f"chunks[{idx}].chunk_text가 비어 있습니다.")
+
+    def _validate_embeddings(
+        self,
+        chunks: List[Chunk],
+        embeddings: Sequence[Sequence[float]],
+    ) -> List[List[float]]:
+        if embeddings is None:
+            raise ValueError("embeddings는 None일 수 없습니다.")
+
+        if len(chunks) != len(embeddings):
+            raise ValueError(
+                f"chunks({len(chunks)})와 embeddings({len(embeddings)}) 개수가 다릅니다."
+            )
+
+        embedding_lists: List[List[float]] = []
+
+        for idx, emb in enumerate(embeddings):
+            if emb is None:
+                raise ValueError(f"embeddings[{idx}]가 None입니다.")
+            if not isinstance(emb, Iterable):
+                raise TypeError(f"embeddings[{idx}]는 iterable이어야 합니다.")
+
+            emb_list = list(emb)
+
+            if not emb_list:
+                raise ValueError(f"embeddings[{idx}]가 비어 있습니다.")
+
+            for v in emb_list:
+                if not isinstance(v, (float, int)):
+                    raise TypeError(
+                        f"embeddings[{idx}]에 숫자가 아닌 값이 포함되어 있습니다: {type(v)}"
+                    )
+
+            embedding_lists.append(emb_list)
+
+        dim = len(embedding_lists[0])
+        for idx, emb in enumerate(embedding_lists[1:], start=1):
+            if len(emb) != dim:
+                raise ValueError(
+                    f"embeddings[{idx}] 차원({len(emb)})이 기준 차원({dim})과 다릅니다."
+                )
+
+        return embedding_lists
+
+    def _build_metadata(self, chunk: Chunk) -> dict:
+        return {
+            "source_file_name": chunk.source_file_name,
+            "source_file_path": chunk.source_file_path,
+            "source_file_type": chunk.source_file_type,
+            "file_hash": chunk.file_hash,
+            "chunk_index": chunk.chunk_index,
+            "page_no": chunk.page_no if chunk.page_no is not None else -1,
+            "sheet_name": chunk.sheet_name or "",
+            "heading": chunk.heading or "",
+        }
