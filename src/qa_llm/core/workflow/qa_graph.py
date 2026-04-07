@@ -32,7 +32,7 @@ class QAState(TypedDict):
 
     files: Optional[List[str]]
 
-    retrieved_docs: Optional[dict]
+    retrieved_docs: Optional[List[dict]]
     source_chunk_ids: Optional[List[str]]
 
     scenarios: List[Scenario]
@@ -83,7 +83,8 @@ def rag_node(state: QAState):
 
     chunks = chunker.split(docs)
 
-    vectors = embedder.encode(chunks)
+    embedding_results = embedder.encode(chunks)
+    vectors = [r["embedding"] for r in embedding_results]  
 
     store.add(chunks, vectors)
 
@@ -92,8 +93,18 @@ def rag_node(state: QAState):
         chunk_repo.upsert_many(chunks)
         db.commit()
 
+    chunks_for_bm25 = [
+        {"id": c.chunk_id, "text": c.chunk_text, "metadata": {}}
+        for c in chunks
+    ]
+    retriever.build_bm25(chunks_for_bm25)
+
     retrieved_docs = retriever.search(state["requirement"])
-    source_chunk_ids = (retrieved_docs.get("ids") or [[]])[0] if isinstance(retrieved_docs, dict) else []
+
+    print("retrieved_docs 있음?:", bool(retrieved_docs))
+
+    source_chunk_ids = [r["id"] for r in retrieved_docs]
+
 
     return {
         "retrieved_docs": retrieved_docs,
@@ -111,20 +122,14 @@ def scenario_node(state: QAState):
 
     retrieved_docs = state.get("retrieved_docs")
 
-    if retrieved_docs and "documents" in retrieved_docs:
-
-        docs = retrieved_docs["documents"][0]
-
-        context = "\n\n".join(docs)
-
+    if retrieved_docs:
+        context = "\n\n".join([r["text"] for r in retrieved_docs])
         scenarios = scenario_generator.generate_with_rag(
             input_requirement,
             state["requirement_id"],
             context
         )
-
     else:
-
         scenarios = scenario_generator.generate(
             input_requirement,
             state["requirement_id"]

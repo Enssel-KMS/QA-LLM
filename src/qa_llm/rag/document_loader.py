@@ -44,7 +44,9 @@ class DocumentLoader:
             text = page.extract_text()
 
             if text:
-                text = " ".join(text.split())
+                lines = text.split("\n")
+                cleaned_lines = [line.strip() for line in lines if line.strip()]
+                text = "\n".join(cleaned_lines)
 
             if text and text.strip():
                 docs.append(
@@ -84,7 +86,7 @@ class DocumentLoader:
                         page_no=None,
                         sheet_name=None,
                         heading=current_heading,
-                        text=" ".join(current_texts),
+                        text="\n".join(current_texts),
                     ))
                     current_texts = []
 
@@ -102,7 +104,7 @@ class DocumentLoader:
                 page_no=None,
                 sheet_name=None,
                 heading=current_heading,
-                text=" ".join(current_texts),
+                 text="\n".join(current_texts),
             ))
 
         return docs

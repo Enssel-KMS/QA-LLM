@@ -15,7 +15,8 @@ class VectorStore:
     def __init__(self) -> None:
         self.client = chromadb.PersistentClient(path=str(DB_PATH))
         self.collection = self.client.get_or_create_collection(
-            name=self.COLLECTION_NAME
+            name=self.COLLECTION_NAME,
+            metadata={"hnsw:space": "cosine"}
         )
 
     def add(self, chunks: List[Chunk], embeddings: Sequence[Sequence[float]]) -> int:
@@ -64,7 +65,7 @@ class VectorStore:
                 where={"source_file_path": source_file_path},
                 limit=batch_size,
                 offset=offset,
-                include=["ids"],
+                include=[],
             )
 
             ids = result.get("ids", [])
@@ -181,3 +182,14 @@ class VectorStore:
             "sheet_name": chunk.sheet_name or "",
             "heading": chunk.heading or "",
         }
+    
+    def query(
+        self,
+        query_embedding: list[float],
+        top_k: int = 3,
+    ) -> dict:
+        return self.collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            include=["documents", "distances", "metadatas"],
+        )

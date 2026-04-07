@@ -118,3 +118,12 @@ class Embedder:
             raise EmbedderError("모든 임베딩 실패")
 
         return final_results
+
+
+    def embed_query(self, query: str) -> list[float] | None:
+        try:
+            prompt = self._build_prompt(query, is_query=True)
+            return self._embed_one(prompt)
+        except Exception as e:
+            logger.error("[Embedder] query 임베딩 실패: %s", e)
+            return None
