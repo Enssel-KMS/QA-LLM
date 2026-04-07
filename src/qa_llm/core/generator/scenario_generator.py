@@ -9,17 +9,19 @@ from qa_llm.core.llm.singleton import llm_client
 class ScenarioGenerator:
     def __init__(self):
         self.client = llm_client
-        self.prompt_template = self._load_prompt_template()
+
+        self.base_prompt_template = self._load_prompt_template("scenario_base_prompt.txt")
+        self.rag_prompt_template = self._load_prompt_template("scenario_rag_prompt.txt")
 
     # --------------------------------------------------
     # Prompt Template 로드
     # --------------------------------------------------
-    def _load_prompt_template(self) -> str:
+    def _load_prompt_template(self, filename: str) -> str:
         prompt_path = os.path.join(
             os.path.dirname(__file__),
             "..",
             "prompts",
-            "scenario_prompt.txt",
+            filename,  
         )
 
         prompt_path = os.path.abspath(prompt_path)
@@ -37,9 +39,9 @@ class ScenarioGenerator:
         timeout: int = 120,
         num_predict: int | None = None,
     ) -> List[Scenario]:
-        prompt = (
-            self.prompt_template.replace("{requirement}", requirement).replace("{context}", "")
-        )
+
+        
+        prompt = self.base_prompt_template.replace("{requirement}", requirement)
 
         response = self.client.generate(
             prompt,
@@ -64,8 +66,11 @@ class ScenarioGenerator:
         timeout: int = 120,
         num_predict: int | None = None,
     ) -> List[Scenario]:
+
         prompt = (
-            self.prompt_template.replace("{requirement}", requirement).replace("{context}", context)
+            self.rag_prompt_template
+            .replace("{requirement}", requirement)
+            .replace("{context}", context)
         )
 
         response = self.client.generate(
