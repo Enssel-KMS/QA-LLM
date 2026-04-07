@@ -1,5 +1,5 @@
 ﻿from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import chromadb
 
@@ -14,12 +14,15 @@ class VectorStore:
         self.client = chromadb.PersistentClient(path=str(DB_PATH))
         self.collection = self.client.get_or_create_collection(name="qa_documents")
 
-    def add(self, chunks: List[Chunk], embeddings):
+    def add(self, chunks: List[Chunk], embeddings, session_id: Optional[str] = None):
         if not chunks:
             return
 
         source_path = chunks[0].source_file_path
-        self.collection.delete(where={"source_file_path": source_path})
+        if session_id:
+            self.collection.delete(where={"source_file_path": source_path, "session_id": session_id})
+        else:
+            self.collection.delete(where={"source_file_path": source_path})
 
         documents = [chunk.chunk_text for chunk in chunks]
 
@@ -33,11 +36,12 @@ class VectorStore:
                 "page_no": chunk.page_no,
                 "sheet_name": chunk.sheet_name,
                 "heading": chunk.heading,
+                **({"session_id": session_id} if session_id else {}),
             }
             for chunk in chunks
         ]
 
-        ids = [chunk.chunk_id for chunk in chunks]
+        ids = [f"{session_id}:{chunk.chunk_id}" if session_id else chunk.chunk_id for chunk in chunks]
 
         self.collection.add(
             documents=documents,
