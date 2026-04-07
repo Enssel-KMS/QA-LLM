@@ -111,14 +111,13 @@ def rag_node(state: QAState):
         session_id=session_id
     )
 
-    source_chunk_ids = (
-        (retrieved_docs.get("ids") or [[]])[0]
-        if isinstance(retrieved_docs, dict)
-        else []
-    )
+    source_chunk_ids = [r["id"] for r in retrieved_docs] if retrieved_docs else []
 
+    source_chunk_ids = [
+        str(item).split(":", 1)[1] if ":" in str(item) else str(item)
+        for item in source_chunk_ids
+    ]
 
-    source_chunk_ids = [str(item).split(":", 1)[1] if ":" in str(item) else str(item) for item in source_chunk_ids]
 
     return {
         "retrieved_docs": retrieved_docs,
