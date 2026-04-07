@@ -1,25 +1,29 @@
-import json
-import os
-from typing import List
+from __future__ import annotations
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+import json
+
+from pathlib import Path
+from typing import List
+from uuid import UUID
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-
 from pydantic import BaseModel
 
-from qa_llm.core.workflow.qa_graph import stream_generate
-
+from qa_llm.api.deps import ensure_session_exists
+from qa_llm.api.routes.exports import router as exports_router
+from qa_llm.api.routes.health import router as health_router
+from qa_llm.api.routes.profiles import router as profiles_router
+from qa_llm.api.routes.requirements import router as requirements_router
+from qa_llm.api.routes.testcases import router as testcases_router
+from qa_llm.core.generator.chat_generator import ChatGenerator
+from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.domain.testcases import TestCase
-from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
-from qa_llm.api.routes.health import router as health_router
-from qa_llm.api.routes.requirements import router as requirements_router
-from qa_llm.api.routes.exports import router as exports_router
-from qa_llm.api.routes.testcases import router as testcases_router
-
-from qa_llm.core.generator.chat_generator import ChatGenerator
+from qa_llm.core.workflow.qa_graph import graph, stream_generate
+from qa_llm.db.session import SessionLocal
 
 chat_generator = ChatGenerator()
 repository = TestCaseRepository()
@@ -27,7 +31,7 @@ summary_generator = RequirementSummaryGenerator()
 
 app = FastAPI(
     title="QA LLM Assistant API",
-    version="0.1.0"
+    version="0.1.0",
 )
 
 app.add_middleware(
@@ -38,15 +42,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-UPLOAD_DIR = "uploaded_docs"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = Path("uploaded_docs")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app.include_router(health_router)
+app.include_router(profiles_router)
 app.include_router(requirements_router)
 app.include_router(exports_router)
 app.include_router(testcases_router)
 
-
+def _ensure_session_exists(session_id: UUID) -> None:
+    with SessionLocal() as db:
+        ensure_session_exists(db, session_id)
 
 
 @app.get("/")
@@ -54,38 +61,36 @@ def root():
     return {"message": "QA LLM Assistant API running"}
 
 
-# =================================================
-# 기본적인 CHAT 기능
-# =================================================
 class ChatRequest(BaseModel):
     message: str
+    session_id: UUID
+
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
+    _ensure_session_exists(req.session_id)
     answer = await run_in_threadpool(chat_generator.generate, req.message)
-    from qa_llm.core.requirement.handler import requirement
     return {
         "answer": answer,
-        "requirements": [requirement] if requirement else []
+        "session_id": str(req.session_id) if req.session_id else None,
+        "requirements": [],
     }
 
-# ------------------------------------------------
-# 프론트 requirement 초기화 엔드포인트 추가 
-# ------------------------------------------------
+
 @app.post("/requirement/reset")
 def reset_requirement():
     from qa_llm.core.requirement.handler import reset
+
     reset()
     return {"status": "ok"}
 
-# ------------------------------------------------
-# Summary 생성 
-# ------------------------------------------------
 
 @app.post("/qa/summary")
 async def generate_summary(
-    requirement: str = Form(...)
+    session_id: UUID = Form(...),
+    requirement: str = Form(...),
 ):
+    _ensure_session_exists(session_id)
     try:
         summary_raw = await summary_generator.generate(requirement, num_predict=128)
     except (RuntimeError, ValueError) as e:
@@ -100,42 +105,43 @@ async def generate_summary(
         pass
 
     return {
-        "summary": summary
+        "session_id": str(session_id),
+        "summary": summary,
     }
 
-# ------------------------------------------------
-# TestCase 생성
-# ------------------------------------------------
+
 @app.post("/qa/generate")
 async def generate_testcases(
+    session_id: UUID = Form(...),
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    files: List[UploadFile] = File(None)
+    files: List[UploadFile] = File(None),
 ):
-    from qa_llm.core.workflow.qa_graph import graph
+    _ensure_session_exists(session_id)
+    session_upload_dir = UPLOAD_DIR / str(session_id)
+    session_upload_dir.mkdir(parents=True, exist_ok=True)
 
+    saved_files: list[str] = []
 
-    saved_files = []
-
-    # 파일 저장
     if files:
         for file in files:
-
-            file_path = os.path.join(UPLOAD_DIR, file.filename)
-
+            file_path = session_upload_dir / file.filename
             with open(file_path, "wb") as f:
                 f.write(await file.read())
+            saved_files.append(str(file_path.resolve()))
 
-            saved_files.append(file_path)
-    
     try:
         summary = await summary_generator.generate(requirement)
-        result = await run_in_threadpool(graph.invoke, {
-            "requirement": requirement,
-            "requirement_id": requirement_id,
-            "summary": summary,
-            "files": saved_files
-        })
+        result = await run_in_threadpool(
+            graph.invoke,
+            {
+                "session_id": str(session_id),
+                "requirement": requirement,
+                "requirement_id": requirement_id,
+                "summary": summary,
+                "files": saved_files,
+            },
+        )
     except (RuntimeError, ValueError) as e:
         raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:
@@ -144,30 +150,32 @@ async def generate_testcases(
     testcases = result.get("testcases", [])
 
     return {
+        "session_id": str(session_id),
         "testcases": [
             tc.model_dump() if hasattr(tc, "model_dump") else tc
             for tc in testcases
-        ]
+        ],
     }
 
 
-
-# ------------------------------------------------
-# TestCase 스트리밍 생성 (SSE)
-# ------------------------------------------------
 @app.post("/qa/generate/stream")
 async def generate_testcases_stream(
+    session_id: UUID = Form(...),
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    files: List[UploadFile] = File(None)
+    files: List[UploadFile] = File(None),
 ):
+    _ensure_session_exists(session_id)
+    session_upload_dir = UPLOAD_DIR / str(session_id)
+    session_upload_dir.mkdir(parents=True, exist_ok=True)
+
     saved_files = []
     if files:
         for file in files:
-            file_path = os.path.join(UPLOAD_DIR, file.filename)
+            file_path = session_upload_dir / file.filename
             with open(file_path, "wb") as f:
                 f.write(await file.read())
-            saved_files.append(file_path)
+            saved_files.append(str(file_path.resolve()))
 
     try:
         summary = await summary_generator.generate(requirement)
@@ -178,7 +186,7 @@ async def generate_testcases_stream(
 
     async def event_gen():
         yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
-        async for event in stream_generate(requirement, requirement_id, summary, saved_files):
+        async for event in stream_generate(str(session_id), requirement, requirement_id, summary, saved_files):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
@@ -188,10 +196,11 @@ async def generate_testcases_stream(
     )
 
 
-# draft save endpoint
 @app.post("/draft/save")
-def save_draft(testcase: TestCase):
-
-    repository.save_draft(testcase)
-
-    return {"status": "saved"}
+def save_draft(
+    testcase: TestCase,
+    session_id: UUID,
+):
+    _ensure_session_exists(session_id)
+    repository.save_draft(session_id=session_id, testcase=testcase)
+    return {"status": "saved", "session_id": str(session_id)}

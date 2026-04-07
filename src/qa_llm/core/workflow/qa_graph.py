@@ -1,4 +1,5 @@
-from typing import TypedDict, List, Optional
+﻿from typing import TypedDict, List, Optional
+from uuid import UUID
 
 from langgraph.graph import StateGraph, END
 
@@ -25,6 +26,8 @@ from qa_llm.db.session import SessionLocal
 # ==========================================================
 
 class QAState(TypedDict):
+
+    session_id: str
 
     requirement: str
     requirement_id: str
@@ -76,6 +79,9 @@ def rag_node(state: QAState):
     if not files:
         return {}
 
+    session_id = state["session_id"]
+    session_uuid = UUID(session_id)
+
     docs = []
 
     for file in files:
@@ -85,15 +91,17 @@ def rag_node(state: QAState):
 
     vectors = embedder.encode(chunks)
 
-    store.add(chunks, vectors)
+    store.add(chunks, vectors, session_id=session_id)
 
     with SessionLocal() as db:
         chunk_repo = ChunkRepository(db)
-        chunk_repo.upsert_many(chunks)
+        chunk_repo.upsert_many(session_id=session_uuid, chunks=chunks)
         db.commit()
 
-    retrieved_docs = retriever.search(state["requirement"])
+    retrieved_docs = retriever.search(state["requirement"], session_id=session_id)
     source_chunk_ids = (retrieved_docs.get("ids") or [[]])[0] if isinstance(retrieved_docs, dict) else []
+
+    source_chunk_ids = [str(item).split(":", 1)[1] if ":" in str(item) else str(item) for item in source_chunk_ids]
 
     return {
         "retrieved_docs": retrieved_docs,
@@ -214,6 +222,7 @@ def save_node(state: QAState):
         raise ValueError("No testcases found in state")
 
     repository.save_generation(
+        session_id=UUID(state["session_id"]),
         requirement_id=state["requirement_id"],
         requirement_description=state["requirement"],
         scenarios=state.get("scenarios", []),
@@ -265,10 +274,11 @@ graph = builder.compile()
 # STREAMING GENERATOR
 # ==========================================================
 
-async def stream_generate(requirement: str, requirement_id: str, summary: str, saved_files: list):
+async def stream_generate(session_id: str, requirement: str, requirement_id: str, summary: str, saved_files: list):
     """Async generator that yields progress events for SSE streaming."""
 
     state = {
+        "session_id": session_id,
         "requirement": requirement,
         "requirement_id": requirement_id,
         "summary": summary,
@@ -347,6 +357,7 @@ async def stream_generate(requirement: str, requirement_id: str, summary: str, s
         # Save node
         if all_valid:
             repository.save_generation(
+                session_id=UUID(session_id),
                 requirement_id=requirement_id,
                 requirement_description=requirement,
                 scenarios=scenarios,

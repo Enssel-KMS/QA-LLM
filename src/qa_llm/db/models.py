@@ -14,10 +14,38 @@ class Base(DeclarativeBase):
     pass
 
 
+class ProfileORM(Base):
+    __tablename__ = "profiles"
+
+    profile_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
+class SessionORM(Base):
+    __tablename__ = "sessions"
+
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    profile_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("profiles.profile_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
 class RequirementORM(Base):
     __tablename__ = "requirements"
 
     requirement_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     version_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
@@ -29,6 +57,11 @@ class ApiSpecORM(Base):
     __tablename__ = "api_specs"
 
     api_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     endpoint: Mapped[str] = mapped_column(String(255), nullable=False)
     method: Mapped[str] = mapped_column(String(20), nullable=False)
     headers: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -40,6 +73,11 @@ class ScenarioORM(Base):
     __tablename__ = "scenarios"
 
     scenario_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     requirement_id: Mapped[str] = mapped_column(
         String(100),
         ForeignKey("requirements.requirement_id", ondelete="CASCADE"),
@@ -61,6 +99,11 @@ class TestCaseORM(Base):
     __tablename__ = "testcases"
 
     testcase_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     scenario_id: Mapped[str] = mapped_column(
         String(100),
         ForeignKey("scenarios.scenario_id", ondelete="CASCADE"),
@@ -87,6 +130,11 @@ class ChunkORM(Base):
     __tablename__ = "chunks"
 
     chunk_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     source_file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     source_file_path: Mapped[str] = mapped_column(Text, nullable=False)
     source_file_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -103,6 +151,11 @@ class TestCaseSourceORM(Base):
     __tablename__ = "testcase_sources"
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     testcase_id: Mapped[str] = mapped_column(
         String(100),
         ForeignKey("testcases.testcase_id", ondelete="CASCADE"),
@@ -125,6 +178,11 @@ class TestCaseValidationORM(Base):
     __tablename__ = "testcase_validations"
 
     validation_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     testcase_id: Mapped[str] = mapped_column(
         String(100),
         ForeignKey("testcases.testcase_id", ondelete="CASCADE"),
@@ -149,6 +207,11 @@ class ExportORM(Base):
     __tablename__ = "exports"
 
     export_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
     export_type: Mapped[str] = mapped_column(String(30), nullable=False)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     file_path: Mapped[str] = mapped_column(Text, nullable=False)
@@ -160,4 +223,3 @@ class ExportORM(Base):
     __table_args__ = (
         CheckConstraint("export_type IN ('xlsx', 'csv')", name="chk_exports_type"),
     )
-

@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ class ExportRepository:
 
     def create(
         self,
+        session_id: UUID,
         export_type: str,
         file_path: str,
         row_count: int,
@@ -24,6 +26,7 @@ class ExportRepository:
         path_obj = Path(file_path)
         row = ExportORM(
             export_id=uuid.uuid4(),
+            session_id=session_id,
             export_type=export_type,
             file_name=path_obj.name,
             file_path=str(path_obj),
@@ -34,11 +37,11 @@ class ExportRepository:
         self.db.add(row)
         return row
 
-    def list_recent(self, limit: int = 50) -> list[ExportORM]:
+    def list_recent(self, session_id: UUID, limit: int = 50) -> list[ExportORM]:
         return (
             self.db.query(ExportORM)
+            .filter(ExportORM.session_id == session_id)
             .order_by(ExportORM.created_at.desc())
             .limit(limit)
             .all()
         )
-
