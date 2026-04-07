@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from uuid import UUID
+
 from sqlalchemy.orm import Session
 
 from qa_llm.core.schemas.domain.testcases import TestCase
@@ -8,15 +12,16 @@ class TestCaseDBRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def upsert_many(self, testcases: list[TestCase]) -> None:
+    def upsert_many(self, session_id: UUID, testcases: list[TestCase]) -> None:
         for testcase in testcases:
-            self.upsert(testcase)
+            self.upsert(session_id, testcase)
 
-    def upsert(self, testcase: TestCase) -> TestCaseORM:
+    def upsert(self, session_id: UUID, testcase: TestCase) -> TestCaseORM:
         row = self.db.get(TestCaseORM, testcase.testcase_id)
         if row is None:
             row = TestCaseORM(
                 testcase_id=testcase.testcase_id,
+                session_id=session_id,
                 scenario_id=testcase.scenario_id,
                 feature=testcase.feature,
                 title=testcase.title,
@@ -29,6 +34,9 @@ class TestCaseDBRepository:
             )
             self.db.add(row)
             return row
+
+        if row.session_id != session_id:
+            raise ValueError(f"Testcase '{testcase.testcase_id}' belongs to another session")
 
         row.scenario_id = testcase.scenario_id
         row.feature = testcase.feature

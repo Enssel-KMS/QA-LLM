@@ -1,10 +1,12 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from qa_llm.api.deps import ensure_session_exists
 from qa_llm.db.models import ChunkORM, ScenarioORM, TestCaseORM, TestCaseSourceORM, TestCaseValidationORM
 from qa_llm.db.session import get_db
 
@@ -37,24 +39,46 @@ def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None) -> dict:
 
 
 @router.get("/testcases/{testcase_id}")
-def get_testcase_detail(testcase_id: str, db: Session = Depends(get_db)) -> dict:
-    tc = db.get(TestCaseORM, testcase_id)
+def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depends(get_db)) -> dict:
+    ensure_session_exists(db, session_id)
+    tc = (
+        db.query(TestCaseORM)
+        .filter(
+            TestCaseORM.session_id == session_id,
+            TestCaseORM.testcase_id == testcase_id,
+        )
+        .first()
+    )
     if tc is None:
         raise HTTPException(status_code=404, detail="Testcase not found")
 
-    scenario = db.get(ScenarioORM, tc.scenario_id)
+    scenario = (
+        db.query(ScenarioORM)
+        .filter(
+            ScenarioORM.session_id == session_id,
+            ScenarioORM.scenario_id == tc.scenario_id,
+        )
+        .first()
+    )
     requirement_id = scenario.requirement_id if scenario else None
 
     validation = (
         db.query(TestCaseValidationORM)
-        .filter(TestCaseValidationORM.testcase_id == testcase_id)
+        .filter(
+            TestCaseValidationORM.session_id == session_id,
+            TestCaseValidationORM.testcase_id == testcase_id,
+        )
         .first()
     )
 
     source_rows = (
         db.query(TestCaseSourceORM, ChunkORM)
         .join(ChunkORM, ChunkORM.chunk_id == TestCaseSourceORM.chunk_id)
-        .filter(TestCaseSourceORM.testcase_id == testcase_id)
+        .filter(
+            TestCaseSourceORM.session_id == session_id,
+            ChunkORM.session_id == session_id,
+            TestCaseSourceORM.testcase_id == testcase_id,
+        )
         .all()
     )
 
@@ -98,6 +122,7 @@ def get_testcase_detail(testcase_id: str, db: Session = Depends(get_db)) -> dict
         }
 
     return {
+        "session_id": str(session_id),
         "testcase": _serialize_testcase(tc, requirement_id),
         "validation": validation_data,
         "sources": sources,
@@ -105,11 +130,16 @@ def get_testcase_detail(testcase_id: str, db: Session = Depends(get_db)) -> dict
 
 
 @router.get("/requirements/{requirement_id}/testcases")
-def list_requirement_testcases(requirement_id: str, db: Session = Depends(get_db)) -> dict:
+def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Session = Depends(get_db)) -> dict:
+    ensure_session_exists(db, session_id)
     rows = (
         db.query(TestCaseORM)
         .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)
-        .filter(ScenarioORM.requirement_id == requirement_id)
+        .filter(
+            TestCaseORM.session_id == session_id,
+            ScenarioORM.session_id == session_id,
+            ScenarioORM.requirement_id == requirement_id,
+        )
         .order_by(TestCaseORM.created_at.desc())
         .all()
     )
@@ -118,7 +148,10 @@ def list_requirement_testcases(requirement_id: str, db: Session = Depends(get_db
 
     validations = (
         db.query(TestCaseValidationORM)
-        .filter(TestCaseValidationORM.testcase_id.in_(testcase_ids))
+        .filter(
+            TestCaseValidationORM.session_id == session_id,
+            TestCaseValidationORM.testcase_id.in_(testcase_ids),
+        )
         .all()
         if testcase_ids
         else []
@@ -126,6 +159,7 @@ def list_requirement_testcases(requirement_id: str, db: Session = Depends(get_db
     validation_map = {row.testcase_id: row for row in validations}
 
     return {
+        "session_id": str(session_id),
         "requirement_id": requirement_id,
         "count": len(rows),
         "testcases": [

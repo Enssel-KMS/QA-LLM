@@ -19,9 +19,14 @@ class VectorStore:
             metadata={"hnsw:space": "cosine"}
         )
 
-    def add(self, chunks: List[Chunk], embeddings: Sequence[Sequence[float]]) -> int:
+    def add(self, chunks: List[Chunk], embeddings, session_id: str) -> int:
         if not chunks:
             return 0
+
+
+        if not session_id:
+            raise ValueError("session_id is required for vector store add")
+
 
         self._validate_chunks(chunks)
         embedding_lists = self._validate_embeddings(chunks, embeddings)
@@ -29,31 +34,60 @@ class VectorStore:
         source_file_path = chunks[0].source_file_path
         file_hash = chunks[0].file_hash
 
+
         if self.is_up_to_date(source_file_path, file_hash):
             return 0
 
+
         existing_ids = self._get_all_ids_by_source_file_path(source_file_path)
-        new_ids = {chunk.chunk_id for chunk in chunks}
+
+
+        new_ids = {f"{session_id}:{chunk.chunk_id}" for chunk in chunks}
         orphan_ids = existing_ids - new_ids
 
         if orphan_ids:
             self.collection.delete(ids=list(orphan_ids))
 
+
+        self.collection.delete(
+            where={
+                "source_file_path": source_file_path,
+                "session_id": session_id
+            }
+        )
+
+
         documents = [chunk.chunk_text for chunk in chunks]
-        metadatas = [self._build_metadata(chunk) for chunk in chunks]
-        ids = [chunk.chunk_id for chunk in chunks]
+
+
+        metadatas = []
+        for chunk in chunks:
+            base_meta = self._build_metadata(chunk)  
+
+            base_meta.update({
+                "session_id": session_id 
+            })
+
+            metadatas.append(base_meta)
+
+
+        ids = [f"{session_id}:{chunk.chunk_id}" for chunk in chunks]
 
         try:
-            self.collection.upsert(
+            self.collection.add(
                 documents=documents,
                 embeddings=embedding_lists,
                 metadatas=metadatas,
-                ids=ids,
+                ids=ids
             )
+
         except Exception as e:
             raise RuntimeError(f"[VectorStore] upsert 실패: {e}") from e
 
         return len(chunks)
+
+
+
 
     def _get_all_ids_by_source_file_path(self, source_file_path: str) -> set:
         all_ids = set()
