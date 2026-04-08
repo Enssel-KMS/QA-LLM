@@ -1,6 +1,8 @@
 import { create } from "zustand";
 
 export const useQaStore = create((set) => ({
+  profile: null, // { id, color, name, teamId, teamLabel }
+
   requirement: "",
 
   scenarios: [],
@@ -10,6 +12,7 @@ export const useQaStore = create((set) => ({
   status: "idle", // idle | loading | done | error
   error: null,
 
+  setProfile: (p) => set({ profile: p }),
   setRequirement: (r) => set({ requirement: r }),
   setScenarios: (s) => set({ scenarios: s }),
   setTestcases: (t) => set({ testcases: t }),
