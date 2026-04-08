@@ -3,14 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
 
 const INITIAL_PROFILES = [
-  { id: "p1", color: "#F59E0B", name: "QA 1" },
+  { id: "p1", color: "#378ADD", name: "QA 1" },
   { id: "p2", color: "#4CAF82", name: "QA 2" },
-  { id: "p3", color: "#E0944A", name: "QA 3" },
+  { id: "p3", color: "#D85A30", name: "QA 3" },
 ];
 
 const COLOR_PALETTE = [
-  "#7C6FE0", "#4CAF82", "#E0944A", "#378ADD",
-  "#D4537E", "#5C9A3E", "#EFA927", "#5A4FC8",
+  "#EFA927", "#4CAF82", "#E0944A", "#378ADD",
+  "#D4537E", "#5C9A3E","#7C6FE0" , "#5A4FC8",
   "#2E9E68", "#D85A30", "#8B5CF6", "#0EA5E9",
 ];
 
@@ -25,7 +25,7 @@ function SparkleIcon() {
 
 function AddModal({ onConfirm, onCancel, count }) {
   const [color, setColor] = useState(COLOR_PALETTE[0]);
-  const [name, setName] = useState(`QA ${count + 1}`);
+  const [name, setName] = useState("");
 
   return (
     <div
@@ -70,7 +70,7 @@ function AddModal({ onConfirm, onCancel, count }) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="이름 입력"
+          placeholder="프로필 이름을 입력해주세요"
           maxLength={12}
           style={{
             width: "100%", boxSizing: "border-box",
