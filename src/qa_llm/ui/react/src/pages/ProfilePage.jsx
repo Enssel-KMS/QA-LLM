@@ -169,7 +169,7 @@ export default function ProfilePage() {
         alignItems: "center", marginBottom: 48,
       }}>
         <div style={{
-          width: 62, height: 62, borderRadius: 20,
+          width: 62, height: 62, borderRadius: "50%",
           background: "#7C6FE0",
           display: "flex", alignItems: "center", justifyContent: "center",
           marginBottom: 16,
