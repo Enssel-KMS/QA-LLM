@@ -11,6 +11,17 @@ class RequirementRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    def list_by_session(self, session_id: UUID) -> list[RequirementORM]:
+        return (
+            self.db.query(RequirementORM)
+            .filter(RequirementORM.session_id == session_id)
+            .order_by(RequirementORM.created_at.asc())
+            .all()
+        )
+
+    def delete_by_session(self, session_id: UUID) -> None:
+        self.db.query(RequirementORM).filter(RequirementORM.session_id == session_id).delete()
+
     def get_by_id(self, session_id: UUID, requirement_id: str) -> RequirementORM | None:
         return (
             self.db.query(RequirementORM)

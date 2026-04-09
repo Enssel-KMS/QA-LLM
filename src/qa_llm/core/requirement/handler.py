@@ -1,15 +1,26 @@
 from __future__ import annotations
 
-# 세션별 요구사항 저장 (session_id -> requirement)
-_requirements: dict[str, str] = {}
+from uuid import UUID, uuid4
+
+from qa_llm.db.models import RequirementORM
+from qa_llm.db.repositories.requirement_repository import RequirementRepository
+from qa_llm.db.session import SessionLocal
 
 
 def handle_requirement(session_id: str, message: str) -> tuple[str, str | None]:
     """요구사항을 처리한다. (답변 텍스트, 저장된 요구사항 or None) 반환"""
-    if session_id in _requirements:
-        return "이미 요구사항이 입력되어 있습니다.", None
+    sid = UUID(session_id)
 
-    _requirements[session_id] = message
+    with SessionLocal() as db:
+        repo = RequirementRepository(db)
+        existing = repo.list_by_session(sid)
+
+        if existing:
+            return "이미 요구사항이 입력되어 있습니다.", None
+
+        requirement_id = str(uuid4())
+        repo.upsert(session_id=sid, requirement_id=requirement_id, description=message)
+        db.commit()
 
     lines = [
         "요구사항이 추가되었습니다.",
@@ -25,11 +36,17 @@ def handle_requirement(session_id: str, message: str) -> tuple[str, str | None]:
 
 
 def get_requirement(session_id: str) -> str:
-    return _requirements.get(session_id, "")
+    sid = UUID(session_id)
+    with SessionLocal() as db:
+        rows = RequirementRepository(db).list_by_session(sid)
+        return rows[0].description if rows else ""
 
 
 def reset(session_id: str | None = None) -> None:
-    if session_id:
-        _requirements.pop(session_id, None)
-    else:
-        _requirements.clear()
+    with SessionLocal() as db:
+        repo = RequirementRepository(db)
+        if session_id:
+            repo.delete_by_session(UUID(session_id))
+        else:
+            db.query(RequirementORM).delete()
+        db.commit()

@@ -67,7 +67,7 @@ def reset_requirement(session_id: UUID | None = None):
     from qa_llm.core.requirement.handler import reset
 
     reset(str(session_id) if session_id else None)
-    return {"status": "ok"}
+    return {"status": "ok", "session_id": str(session_id) if session_id else "all"}
 
 
 @app.post("/qa/summary")
