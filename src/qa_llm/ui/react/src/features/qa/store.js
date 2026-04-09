@@ -16,7 +16,7 @@ export const useQaStore = create((set) => ({
 
   activeSessionId: null,
 
-  setProfile: (p) => set({ profile: p }),
+  setProfile: (p) => set({ profile: p, activeSessionId: null, sessions: [] }),
   setRequirement: (r) => set({ requirement: r }),
   setScenarios: (s) => set({ scenarios: s }),
   setTestcases: (t) => set({ testcases: t }),
