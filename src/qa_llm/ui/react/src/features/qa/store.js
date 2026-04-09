@@ -14,10 +14,8 @@ export const useQaStore = create((set) => ({
 
   // 세션 히스토리
   sessions: [
-    { id: "s1", name: "로그인 플로우", docCount: 2, tcCount: 8, status: "active" },
-    { id: "s2", name: "결제 모듈",    docCount: 3, tcCount: 12, status: "done" },
-    { id: "s3", name: "API v2 스펙",  docCount: 0, tcCount: 0,  status: "idle" },
-    { id: "s4", name: "회원가입 검증", docCount: 0, tcCount: 0,  status: "idle" },
+    { id: "s1", name: "로그인 실패 횟수 기반 잠금",  docCount: 2, tcCount: 8,  status: "active" },
+    { id: "s2", name: "결제 전 재고 소진 처리",      docCount: 3, tcCount: 12, status: "done"   },
   ],
   activeSessionId: "s1",
 
