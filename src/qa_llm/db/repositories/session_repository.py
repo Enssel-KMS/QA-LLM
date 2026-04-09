@@ -28,6 +28,13 @@ class SessionRepository:
     def exists(self, session_id: UUID) -> bool:
         return self.db.get(SessionORM, session_id) is not None
 
+    def update_title(self, session_id: UUID, title: str) -> SessionORM | None:
+        row = self.db.get(SessionORM, session_id)
+        if row is None:
+            return None
+        row.title = title
+        return row
+
     def delete(self, session_id: UUID) -> bool:
         row = self.db.get(SessionORM, session_id)
         if row is None:

@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream } from "../features/qa/api";
+import { generateTestcaseStream, updateSessionTitle } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -193,7 +193,7 @@ function AssistantMessage({ msg }) {
 // ── 메인 페이지 ──────────────────────────────────────────
 export default function GeneratePage() {
   const { isMobile, windowWidth } = useOutletContext();
-  const { requirement, setRequirement, activeSessionId } = useQaStore();
+  const { requirement, setRequirement, activeSessionId, updateActiveSession } = useQaStore();
   const [files, setFiles]         = useState([]);
   const [apiSpecs, setApiSpecs]   = useState([]);   // { files, text }[]
   const [messages, setMessages]   = useState([]);
@@ -347,6 +347,11 @@ export default function GeneratePage() {
       await generateTestcaseStream(formData, (event) => {
         if (event.type === "summary") {
           setProcessResult((prev) => ({ ...prev, summary: event.data.summary }));
+          const title = (event.data.summary || "").trim();
+          if (title) {
+            updateActiveSession({ title });
+            updateSessionTitle(activeSessionId, title).catch(() => {});
+          }
         } else if (event.type === "scenarios") {
           setProcessResult((prev) => ({ ...prev, scenarios: event.data.scenarios }));
         } else if (event.type === "testcase") {

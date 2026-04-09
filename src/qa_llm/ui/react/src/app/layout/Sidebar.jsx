@@ -1,8 +1,10 @@
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQaStore } from "../../features/qa/store";
 import { fetchSessions, createSession } from "../../features/qa/api";
 
 export default function Sidebar({ isMobile, onClose }) {
+  const navigate = useNavigate();
   const { sessions, activeSessionId, addSession, setSessions, setActiveSession, profile } = useQaStore();
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export default function Sidebar({ isMobile, onClose }) {
 
   const handleSelectSession = (id) => {
     setActiveSession(id);
+    navigate("/generate");
     if (isMobile) onClose();
   };
 

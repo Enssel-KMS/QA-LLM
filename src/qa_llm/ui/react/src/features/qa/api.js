@@ -126,6 +126,13 @@ export async function deleteProfile(profileId) {
   });
 }
 
+export async function updateSessionTitle(sessionId, title) {
+  return request(`/api/sessions/${sessionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
 export async function sendChat(message, sessionId) {
   return request("/api/chat", {
     method: "POST",
