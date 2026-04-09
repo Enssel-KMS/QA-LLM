@@ -29,10 +29,10 @@ export const useQaStore = create((set) => ({
 
   addSession: () =>
     set((state) => {
-      const active = state.sessions.find((s) => s.id === state.activeSessionId);
-      // 현재 활성 세션이 이미 빈 상태면 새로 생성하지 않음
-      if (active && active.docCount === 0 && active.tcCount === 0) {
-        return state;
+      // 이미 "새 작업" 세션이 존재하면 그것을 활성화
+      const existing = state.sessions.find((s) => s.name === "새 작업" && s.docCount === 0 && s.tcCount === 0);
+      if (existing) {
+        return { activeSessionId: existing.id };
       }
       const id = `s-${Date.now()}`;
       return {
