@@ -23,6 +23,10 @@ class SessionCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
 
 
+class SessionUpdateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+
+
 @router.get("/profiles")
 def list_profiles(db: Session = Depends(get_db)) -> dict:
     rows = ProfileRepository(db).list_all()
@@ -101,6 +105,18 @@ def create_session(profile_id: UUID, req: SessionCreateRequest, db: Session = De
         "title": row.title,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
+    }
+
+
+@router.patch("/sessions/{session_id}")
+def update_session_title(session_id: UUID, req: SessionUpdateRequest, db: Session = Depends(get_db)) -> dict:
+    row = SessionRepository(db).update_title(session_id=session_id, title=req.title.strip())
+    if row is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    db.commit()
+    return {
+        "session_id": str(row.session_id),
+        "title": row.title,
     }
 
 

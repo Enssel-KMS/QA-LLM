@@ -1,4 +1,4 @@
-﻿import os
+import os
 from typing import Optional
 
 from qa_llm.core.intent.intent_analyzer import analyze_intent
@@ -22,25 +22,29 @@ class ChatGenerator:
         with open(path, encoding="utf-8") as f:
             return f.read()
 
-    def generate(self, message: str) -> str:
-        return self.generate_with_history(message=message, history=[], session_summary="")
-
     def generate_with_history(
         self,
         message: str,
         history: list[dict[str, str]],
-        session_summary: Optional[str] = "",
-    ) -> str:
+        session_summary: Optional[str] = None,
+        session_id: str = "",
+    ) -> dict:
+        """
+        반환: {"answer": str, "requirement": str | None}
+        requirement는 이번 요청에서 새로 저장된 요구사항, 없으면 None
+        """
         intent_result = analyze_intent(message)
         intent = intent_result.get("intent", "question")
 
         if intent == "requirement":
-            return handle_requirement(message)
+            answer, captured = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured}
 
         prompt = self.chat_prompt.format(intent=intent, input=message)
 
         history_text = "\n".join(
-            [f"{item.get('role', 'user')}: {item.get('content', '')}" for item in history[-20:]]
+            f"{item.get('role', 'user')}: {item.get('content', '')}"
+            for item in history[-20:]
         ).strip()
 
         sections: list[str] = []
@@ -53,4 +57,7 @@ class ChatGenerator:
         sections.append(prompt)
 
         merged_prompt = "\n\n".join(sections)
-        return llm_client.generate(merged_prompt)
+        return {"answer": llm_client.generate(merged_prompt), "requirement": None}
+
+    def generate(self, message: str) -> dict:
+        return self.generate_with_history(message=message, history=[], session_summary=None)

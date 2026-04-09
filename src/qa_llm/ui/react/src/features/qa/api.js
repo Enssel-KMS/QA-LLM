@@ -1,6 +1,33 @@
-// features/qa/api.js
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
+
+async function request(url, options = {}) {
+  const res = await fetch(`${API_BASE_URL}${url}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  let text = await res.text();
+
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(text || "서버 응답 파싱 실패");
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.detail || `HTTP ${res.status}`);
+  }
+
+  return data;
+}
+
+
 export async function generateTestcaseStream(formData, onEvent) {
-  const res = await fetch("/api/qa/generate/stream", {
+  const res = await fetch(`${API_BASE_URL}/api/qa/generate/stream`, {
     method: "POST",
     body: formData,
   });
@@ -36,7 +63,7 @@ export async function generateTestcaseStream(formData, onEvent) {
 }
 
 export async function generateTestcase(formData) {
-  const res = await fetch("/api/qa/generate", {
+  const res = await fetch(`${API_BASE_URL}/api/qa/generate`, {
     method: "POST",
     body: formData,
   });
@@ -51,8 +78,64 @@ export async function generateTestcase(formData) {
   }
 
   if (!res.ok) {
-    throw new Error(data?.error || `HTTP ${res.status}`);
+    throw new Error(data?.detail || `HTTP ${res.status}`);
   }
 
   return data;
+}
+
+export async function fetchProfiles() {
+  return request("/api/profiles", {
+    method: "GET",
+  });
+}
+
+
+export async function createProfile(name) {
+  return request("/api/profiles", {
+    method: "POST",
+    body: JSON.stringify({ name }), 
+  });
+}
+
+
+export async function fetchSessions(profileId) {
+  return request(`/api/profiles/${profileId}/sessions`, {
+    method: "GET",
+  });
+}
+
+
+export async function createSession(profileId, title) {
+  return request(`/api/profiles/${profileId}/sessions`, {
+    method: "POST",
+    body: JSON.stringify({ title }), 
+  });
+}
+
+
+export async function deleteSession(sessionId) {
+  return request(`/api/sessions/${sessionId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function deleteProfile(profileId) {
+  return request(`/api/profiles/${profileId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function updateSessionTitle(sessionId, title) {
+  return request(`/api/sessions/${sessionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function sendChat(message, sessionId) {
+  return request(`/api/sessions/${sessionId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ message }),
+  });
 }

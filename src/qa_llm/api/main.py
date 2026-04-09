@@ -63,11 +63,11 @@ def root():
 
 
 @app.post("/requirement/reset")
-def reset_requirement():
+def reset_requirement(session_id: UUID | None = None):
     from qa_llm.core.requirement.handler import reset
 
-    reset()
-    return {"status": "ok"}
+    reset(str(session_id) if session_id else None)
+    return {"status": "ok", "session_id": str(session_id) if session_id else "all"}
 
 
 @app.post("/qa/summary")
@@ -170,9 +170,9 @@ async def generate_testcases_stream(
         raise HTTPException(status_code=500, detail=f"QA stream init failed: {exc}")
 
     async def event_gen():
-        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\\n\\n"
+        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
         async for event in stream_generate(str(session_id), requirement, requirement_id, summary, saved_files):
-            yield f"data: {json.dumps(event)}\\n\\n"
+            yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_gen(),

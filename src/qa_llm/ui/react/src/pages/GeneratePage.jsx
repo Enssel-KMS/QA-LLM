@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream } from "../features/qa/api";
+import { generateTestcaseStream, updateSessionTitle } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -193,7 +193,7 @@ function AssistantMessage({ msg }) {
 // ── 메인 페이지 ──────────────────────────────────────────
 export default function GeneratePage() {
   const { isMobile, windowWidth } = useOutletContext();
-  const { requirement, setRequirement } = useQaStore();
+  const { requirement, setRequirement, activeSessionId, updateActiveSession } = useQaStore();
   const [files, setFiles]         = useState([]);
   const [apiSpecs, setApiSpecs]   = useState([]);   // { files, text }[]
   const [messages, setMessages]   = useState([]);
@@ -217,8 +217,10 @@ export default function GeneratePage() {
   }, [messages]);
 
   useEffect(() => {
-    fetch("/api/requirement/reset", { method: "POST" });
-  }, []);
+    if (activeSessionId) {
+      fetch(`/api/requirement/reset?session_id=${activeSessionId}`, { method: "POST" });
+    }
+  }, [activeSessionId]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -276,7 +278,8 @@ export default function GeneratePage() {
       },
     ]);
       try {
-      const res = await fetch("/api/chat", {
+      if (!activeSessionId) throw new Error("세션이 없습니다. 사이드바에서 새 작업을 시작해 주세요.");
+      const res = await fetch(`/api/sessions/${activeSessionId}/messages`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -286,8 +289,8 @@ export default function GeneratePage() {
 
       const data = await res.json();
 
-      if (data.requirements) {
-        setRequirementList(data.requirements);
+      if (data.requirement) {
+        setRequirementList((prev) => [...prev, data.requirement]);
       }
 
       setMessages((prev) => {
@@ -326,11 +329,17 @@ export default function GeneratePage() {
       return;
     }
 
+    if (!activeSessionId) {
+      setMessages((prev) => [...prev, { role: "assistant", content: "세션이 없습니다. 사이드바에서 새 작업을 시작해 주세요." }]);
+      return;
+    }
+
     setIsGenerating(true);
     setProcessResult({ summary: null, scenarios: null, testcases: [], done: false, error: null });
 
     try {
       const formData = new FormData();
+      formData.append("session_id", activeSessionId);
       formData.append("requirement", requirementList[0]);
       formData.append("requirement_id", `REQ-${Date.now()}`);
       files.forEach((file) => formData.append("files", file));
@@ -338,6 +347,11 @@ export default function GeneratePage() {
       await generateTestcaseStream(formData, (event) => {
         if (event.type === "summary") {
           setProcessResult((prev) => ({ ...prev, summary: event.data.summary }));
+          const title = (event.data.summary || "").trim();
+          if (title) {
+            updateActiveSession({ title });
+            updateSessionTitle(activeSessionId, title).catch(() => {});
+          }
         } else if (event.type === "scenarios") {
           setProcessResult((prev) => ({ ...prev, scenarios: event.data.scenarios }));
         } else if (event.type === "testcase") {
