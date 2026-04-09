@@ -24,11 +24,6 @@ class SessionMessageRequest(BaseModel):
     history_limit: int = Field(default=20, ge=1, le=100)
 
 
-class LegacyChatRequest(BaseModel):
-    message: str
-    session_id: UUID
-    history_limit: int = Field(default=20, ge=1, le=100)
-
 
 async def _process_chat_message(
     db: Session,
@@ -54,11 +49,12 @@ async def _process_chat_message(
     session_summary = memory_repo.get_summary_text(session_id)
 
     try:
-        answer = await run_in_threadpool(
+        result = await run_in_threadpool(
             chat_generator.generate_with_history,
             message,
             history,
             session_summary,
+            str(session_id),
         )
     except (RuntimeError, ValueError) as exc:
         db.rollback()
@@ -67,10 +63,11 @@ async def _process_chat_message(
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Chat generation failed: {exc}")
 
+    answer = result["answer"]
     message_repo.create(session_id=session_id, role="assistant", content=answer)
     db.commit()
 
-    return answer
+    return result
 
 
 @router.get("/sessions/{session_id}/messages")
@@ -106,7 +103,7 @@ async def post_session_message(
     req: SessionMessageRequest,
     db: Session = Depends(get_db),
 ) -> dict:
-    answer = await _process_chat_message(
+    result = await _process_chat_message(
         db=db,
         session_id=session_id,
         message=req.message,
@@ -114,23 +111,8 @@ async def post_session_message(
     )
     return {
         "session_id": str(session_id),
-        "answer": answer,
+        "answer": result["answer"],
+        "requirement": result.get("requirement"),
     }
 
 
-@router.post("/chat")
-async def chat_legacy(
-    req: LegacyChatRequest,
-    db: Session = Depends(get_db),
-) -> dict:
-    answer = await _process_chat_message(
-        db=db,
-        session_id=req.session_id,
-        message=req.message,
-        history_limit=req.history_limit,
-    )
-    return {
-        "answer": answer,
-        "session_id": str(req.session_id),
-        "requirements": [],
-    }

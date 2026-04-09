@@ -134,11 +134,8 @@ export async function updateSessionTitle(sessionId, title) {
 }
 
 export async function sendChat(message, sessionId) {
-  return request("/api/chat", {
+  return request(`/api/sessions/${sessionId}/messages`, {
     method: "POST",
-    body: JSON.stringify({
-      message,
-      session_id: sessionId,
-    }),
+    body: JSON.stringify({ message }),
   });
 }

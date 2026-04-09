@@ -170,9 +170,9 @@ async def generate_testcases_stream(
         raise HTTPException(status_code=500, detail=f"QA stream init failed: {exc}")
 
     async def event_gen():
-        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\\n\\n"
+        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
         async for event in stream_generate(str(session_id), requirement, requirement_id, summary, saved_files):
-            yield f"data: {json.dumps(event)}\\n\\n"
+            yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_gen(),

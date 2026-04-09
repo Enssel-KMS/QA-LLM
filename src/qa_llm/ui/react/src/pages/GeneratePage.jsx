@@ -279,18 +279,18 @@ export default function GeneratePage() {
     ]);
       try {
       if (!activeSessionId) throw new Error("세션이 없습니다. 사이드바에서 새 작업을 시작해 주세요.");
-      const res = await fetch("/api/chat", {
+      const res = await fetch(`/api/sessions/${activeSessionId}/messages`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ message: reqText, session_id: activeSessionId }),
+        body: JSON.stringify({ message: reqText }),
       });
 
       const data = await res.json();
 
-      if (data.requirements && data.requirements.length > 0) {
-        setRequirementList((prev) => [...prev, ...data.requirements]);
+      if (data.requirement) {
+        setRequirementList((prev) => [...prev, data.requirement]);
       }
 
       setMessages((prev) => {
