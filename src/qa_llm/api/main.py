@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 
@@ -10,22 +10,20 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 
 from qa_llm.api.deps import ensure_session_exists
+from qa_llm.api.routes.chat import router as chat_router
 from qa_llm.api.routes.exports import router as exports_router
 from qa_llm.api.routes.health import router as health_router
 from qa_llm.api.routes.profiles import router as profiles_router
 from qa_llm.api.routes.requirements import router as requirements_router
 from qa_llm.api.routes.testcases import router as testcases_router
-from qa_llm.core.generator.chat_generator import ChatGenerator
 from qa_llm.core.generator.summary_generator import RequirementSummaryGenerator
 from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.domain.testcases import TestCase
 from qa_llm.core.workflow.qa_graph import graph, stream_generate
 from qa_llm.db.session import SessionLocal
 
-chat_generator = ChatGenerator()
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
 
@@ -47,9 +45,12 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app.include_router(health_router)
 app.include_router(profiles_router)
+app.include_router(chat_router)
 app.include_router(requirements_router)
 app.include_router(exports_router)
 app.include_router(testcases_router)
+
+
 
 def _ensure_session_exists(session_id: UUID) -> None:
     with SessionLocal() as db:
@@ -59,22 +60,6 @@ def _ensure_session_exists(session_id: UUID) -> None:
 @app.get("/")
 def root():
     return {"message": "QA LLM Assistant API running"}
-
-
-class ChatRequest(BaseModel):
-    message: str
-    session_id: UUID
-
-
-@app.post("/chat")
-async def chat(req: ChatRequest):
-    _ensure_session_exists(req.session_id)
-    answer = await run_in_threadpool(chat_generator.generate, req.message)
-    return {
-        "answer": answer,
-        "session_id": str(req.session_id) if req.session_id else None,
-        "requirements": [],
-    }
 
 
 @app.post("/requirement/reset")
@@ -93,8 +78,8 @@ async def generate_summary(
     _ensure_session_exists(session_id)
     try:
         summary_raw = await summary_generator.generate(requirement, num_predict=128)
-    except (RuntimeError, ValueError) as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
     summary = summary_raw
     try:
@@ -142,10 +127,10 @@ async def generate_testcases(
                 "files": saved_files,
             },
         )
-    except (RuntimeError, ValueError) as e:
-        raise HTTPException(status_code=502, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"QA generate failed: {e}")
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"QA generate failed: {exc}")
 
     testcases = result.get("testcases", [])
 
@@ -179,15 +164,15 @@ async def generate_testcases_stream(
 
     try:
         summary = await summary_generator.generate(requirement)
-    except (RuntimeError, ValueError) as e:
-        raise HTTPException(status_code=502, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"QA stream init failed: {e}")
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"QA stream init failed: {exc}")
 
     async def event_gen():
-        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
+        yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\\n\\n"
         async for event in stream_generate(str(session_id), requirement, requirement_id, summary, saved_files):
-            yield f"data: {json.dumps(event)}\n\n"
+            yield f"data: {json.dumps(event)}\\n\\n"
 
     return StreamingResponse(
         event_gen(),
