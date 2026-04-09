@@ -16,17 +16,15 @@ class VectorStore:
         self.client = chromadb.PersistentClient(path=str(DB_PATH))
         self.collection = self.client.get_or_create_collection(
             name=self.COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"}
+            metadata={"hnsw:space": "cosine"},
         )
 
     def add(self, chunks: List[Chunk], embeddings, session_id: str) -> int:
         if not chunks:
             return 0
 
-
         if not session_id:
             raise ValueError("session_id is required for vector store add")
-
 
         self._validate_chunks(chunks)
         embedding_lists = self._validate_embeddings(chunks, embeddings)
@@ -34,13 +32,10 @@ class VectorStore:
         source_file_path = chunks[0].source_file_path
         file_hash = chunks[0].file_hash
 
-
-        if self.is_up_to_date(source_file_path, file_hash):
+        if self.is_up_to_date(source_file_path, file_hash, session_id=session_id):
             return 0
 
-
-        existing_ids = self._get_all_ids_by_source_file_path(source_file_path)
-
+        existing_ids = self._get_all_ids_by_source_file_path(source_file_path, session_id=session_id)
 
         new_ids = {f"{session_id}:{chunk.chunk_id}" for chunk in chunks}
         orphan_ids = existing_ids - new_ids
@@ -48,28 +43,20 @@ class VectorStore:
         if orphan_ids:
             self.collection.delete(ids=list(orphan_ids))
 
-
         self.collection.delete(
             where={
                 "source_file_path": source_file_path,
-                "session_id": session_id
+                "session_id": session_id,
             }
         )
 
-
         documents = [chunk.chunk_text for chunk in chunks]
-
 
         metadatas = []
         for chunk in chunks:
-            base_meta = self._build_metadata(chunk)  
-
-            base_meta.update({
-                "session_id": session_id 
-            })
-
+            base_meta = self._build_metadata(chunk)
+            base_meta.update({"session_id": session_id})
             metadatas.append(base_meta)
-
 
         ids = [f"{session_id}:{chunk.chunk_id}" for chunk in chunks]
 
@@ -78,25 +65,23 @@ class VectorStore:
                 documents=documents,
                 embeddings=embedding_lists,
                 metadatas=metadatas,
-                ids=ids
+                ids=ids,
             )
-
-        except Exception as e:
-            raise RuntimeError(f"[VectorStore] upsert 실패: {e}") from e
+        except Exception as exc:
+            raise RuntimeError(f"[VectorStore] upsert 실패: {exc}") from exc
 
         return len(chunks)
 
-
-
-
-    def _get_all_ids_by_source_file_path(self, source_file_path: str) -> set:
+    def _get_all_ids_by_source_file_path(self, source_file_path: str, session_id: str | None = None) -> set:
         all_ids = set()
         offset = 0
         batch_size = 1000
 
+        where = self._build_where(source_file_path=source_file_path, session_id=session_id)
+
         while True:
             result = self.collection.get(
-                where={"source_file_path": source_file_path},
+                where=where,
                 limit=batch_size,
                 offset=offset,
                 include=[],
@@ -115,34 +100,49 @@ class VectorStore:
 
         return all_ids
 
-    def delete_by_source_file_path(self, source_file_path: str) -> None:
+    def delete_by_source_file_path(self, source_file_path: str, session_id: str | None = None) -> None:
         if not source_file_path:
             raise ValueError("source_file_path는 비어 있을 수 없습니다.")
 
-        self.collection.delete(where={"source_file_path": source_file_path})
+        where = self._build_where(source_file_path=source_file_path, session_id=session_id)
+        self.collection.delete(where=where)
 
-    def get_by_source_file_path(self, source_file_path: str, limit: int = 1000) -> dict:
+    def get_by_source_file_path(
+        self,
+        source_file_path: str,
+        limit: int = 1000,
+        session_id: str | None = None,
+    ) -> dict:
         if not source_file_path:
             raise ValueError("source_file_path는 비어 있을 수 없습니다.")
+
+        where = self._build_where(source_file_path=source_file_path, session_id=session_id)
 
         return self.collection.get(
-            where={"source_file_path": source_file_path},
+            where=where,
             limit=limit,
             include=["documents", "metadatas"],
         )
 
-    def exists_by_source_file_path(self, source_file_path: str) -> bool:
-        result = self.get_by_source_file_path(source_file_path, limit=1)
+    def exists_by_source_file_path(self, source_file_path: str, session_id: str | None = None) -> bool:
+        result = self.get_by_source_file_path(source_file_path, limit=1, session_id=session_id)
         return len(result.get("ids", [])) > 0
 
-    def is_up_to_date(self, source_file_path: str, file_hash: str) -> bool:
-        result = self.get_by_source_file_path(source_file_path, limit=1)
+    def is_up_to_date(self, source_file_path: str, file_hash: str, session_id: str | None = None) -> bool:
+        result = self.get_by_source_file_path(source_file_path, limit=1, session_id=session_id)
         metadatas = result.get("metadatas", [])
 
         if not metadatas:
             return False
 
         return metadatas[0].get("file_hash") == file_hash
+
+    @staticmethod
+    def _build_where(source_file_path: str, session_id: str | None = None) -> dict:
+        where = {"source_file_path": source_file_path}
+        if session_id:
+            where["session_id"] = session_id
+        return where
 
     def _validate_chunks(self, chunks: List[Chunk]) -> None:
         if not chunks:
@@ -188,10 +188,10 @@ class VectorStore:
             if not emb_list:
                 raise ValueError(f"embeddings[{idx}]가 비어 있습니다.")
 
-            for v in emb_list:
-                if not isinstance(v, (float, int)):
+            for value in emb_list:
+                if not isinstance(value, (float, int)):
                     raise TypeError(
-                        f"embeddings[{idx}]에 숫자가 아닌 값이 포함되어 있습니다: {type(v)}"
+                        f"embeddings[{idx}]에 숫자가 아닌 값이 포함되어 있습니다: {type(value)}"
                     )
 
             embedding_lists.append(emb_list)
@@ -216,7 +216,7 @@ class VectorStore:
             "sheet_name": chunk.sheet_name or "",
             "heading": chunk.heading or "",
         }
-    
+
     def query(
         self,
         query_embedding: list[float],
