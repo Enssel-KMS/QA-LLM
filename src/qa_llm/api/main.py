@@ -69,19 +69,19 @@ class ChatRequest(BaseModel):
 @app.post("/chat")
 async def chat(req: ChatRequest):
     _ensure_session_exists(req.session_id)
-    answer = await run_in_threadpool(chat_generator.generate, req.message)
+    result = await run_in_threadpool(chat_generator.generate, req.message, str(req.session_id))
     return {
-        "answer": answer,
-        "session_id": str(req.session_id) if req.session_id else None,
-        "requirements": [],
+        "answer": result["answer"],
+        "session_id": str(req.session_id),
+        "requirements": [result["requirement"]] if result.get("requirement") else [],
     }
 
 
 @app.post("/requirement/reset")
-def reset_requirement():
+def reset_requirement(session_id: UUID | None = None):
     from qa_llm.core.requirement.handler import reset
 
-    reset()
+    reset(str(session_id) if session_id else None)
     return {"status": "ok"}
 
 

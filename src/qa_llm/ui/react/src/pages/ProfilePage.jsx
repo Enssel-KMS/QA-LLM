@@ -1,12 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-
-const INITIAL_PROFILES = [
-  { id: "p1", color: "#378ADD", name: "QA 1" },
-  { id: "p2", color: "#4CAF82", name: "QA 2" },
-  { id: "p3", color: "#D85A30", name: "QA 3" },
-];
+import { fetchProfiles, createProfile } from "../features/qa/api";
 
 const COLOR_PALETTE = [
   "#EFA927", "#4CAF82", "#E0944A", "#378ADD",
@@ -133,23 +128,42 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const setProfile = useQaStore((s) => s.setProfile);
 
-  const [profiles, setProfiles] = useState(INITIAL_PROFILES);
+  const [profiles, setProfiles] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
 
-  const selectedProfile = profiles.find((p) => p.id === selectedId);
+  useEffect(() => {
+    fetchProfiles()
+      .then((data) => {
+        const withColor = (data.profiles || []).map((p, i) => ({
+          ...p,
+          color: COLOR_PALETTE[i % COLOR_PALETTE.length],
+        }));
+        setProfiles(withColor);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const selectedProfile = profiles.find((p) => p.profile_id === selectedId);
 
   const handleEnter = () => {
     if (!selectedProfile) return;
-    setProfile(selectedProfile);
+    setProfile({ id: selectedProfile.profile_id, name: selectedProfile.name });
     navigate("/generate");
   };
 
-  const handleConfirmAdd = (color, name) => {
-    setProfiles((prev) => [
-      ...prev,
-      { id: `p-${Date.now()}`, color, name },
-    ]);
+  const handleConfirmAdd = async (color, name) => {
+    try {
+      const newProfile = await createProfile(name);
+      setProfiles((prev) => [
+        ...prev,
+        { ...newProfile, color },
+      ]);
+    } catch (e) {
+      alert(e.message);
+    }
     setShowAddModal(false);
   };
 
@@ -193,12 +207,14 @@ export default function ProfilePage() {
         marginBottom: 44,
         padding: "0 24px",
       }}>
-        {profiles.map((p) => {
-          const isSelected = selectedId === p.id;
+        {loading ? (
+          <p style={{ color: "#ABABAB", fontSize: 14 }}>불러오는 중...</p>
+        ) : profiles.map((p) => {
+          const isSelected = selectedId === p.profile_id;
           return (
             <button
-              key={p.id}
-              onClick={() => setSelectedId(p.id)}
+              key={p.profile_id}
+              onClick={() => setSelectedId(p.profile_id)}
               style={{
                 display: "flex", flexDirection: "column",
                 alignItems: "center", gap: 10,

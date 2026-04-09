@@ -1,17 +1,34 @@
+import { useEffect } from "react";
 import { useQaStore } from "../../features/qa/store";
-
-const SESSION_DOT = {
-  active: "#2563eb",
-  done:   "#22c55e",
-  idle:   "#d1d5db",
-};
+import { fetchSessions, createSession } from "../../features/qa/api";
 
 export default function Sidebar({ isMobile, onClose }) {
-  const { sessions, activeSessionId, addSession, setActiveSession } = useQaStore();
+  const { sessions, activeSessionId, addSession, setSessions, setActiveSession, profile } = useQaStore();
 
-  const handleNewSession = () => {
-    addSession();
-    if (isMobile) onClose();
+  useEffect(() => {
+    if (!profile?.id) return;
+    fetchSessions(profile.id)
+      .then((data) => {
+        const list = data.sessions || [];
+        setSessions(list);
+        if (!activeSessionId && list.length > 0) {
+          setActiveSession(list[0].session_id);
+        }
+      })
+      .catch(() => {});
+  }, [profile?.id]);
+
+  const handleNewSession = async () => {
+    if (!profile?.id) return;
+    const alreadyNew = sessions.some((s) => s.title === "새 작업");
+    if (alreadyNew) return;
+    try {
+      const newSession = await createSession(profile.id, "새 작업");
+      addSession(newSession);
+      if (isMobile) onClose();
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const handleSelectSession = (id) => {
@@ -115,13 +132,12 @@ export default function Sidebar({ isMobile, onClose }) {
 
         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
           {sessions.map((session) => {
-            const isActive = session.id === activeSessionId;
-            const dotColor = isActive ? SESSION_DOT.active : SESSION_DOT[session.status] || SESSION_DOT.idle;
+            const isActive = session.session_id === activeSessionId;
 
             return (
               <button
-                key={session.id}
-                onClick={() => handleSelectSession(session.id)}
+                key={session.session_id}
+                onClick={() => handleSelectSession(session.session_id)}
                 style={{
                   width: "100%",
                   padding: "8px 10px",
@@ -142,7 +158,7 @@ export default function Sidebar({ isMobile, onClose }) {
                 <span style={{
                   width: "7px", height: "7px",
                   borderRadius: "50%",
-                  background: dotColor,
+                  background: isActive ? "#2563eb" : "#d1d5db",
                   flexShrink: 0,
                 }} />
                 <span style={{
@@ -153,7 +169,7 @@ export default function Sidebar({ isMobile, onClose }) {
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
                 }}>
-                  {session.name}
+                  {session.title}
                 </span>
               </button>
             );

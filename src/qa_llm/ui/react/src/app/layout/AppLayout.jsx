@@ -96,12 +96,8 @@ function TopTabBar() {
 // ── 세션 헤더 바 ──────────────────────────────────────────
 function SessionHeader() {
   const { sessions, activeSessionId } = useQaStore();
-  const activeSession = sessions.find((s) => s.id === activeSessionId);
+  const activeSession = sessions.find((s) => s.session_id === activeSessionId);
   if (!activeSession) return null;
-
-  const docCount = activeSession.docCount || 0;
-  const tcCount  = activeSession.tcCount  || 0;
-  const hasStat  = docCount > 0 || tcCount > 0;
 
   return (
     <div style={{
@@ -120,7 +116,7 @@ function SessionHeader() {
           background: "#2563eb", flexShrink: 0,
         }} />
         <span style={{ fontSize: "13px", fontWeight: "600", color: "#111827" }}>
-          {activeSession.name}
+          {activeSession.title}
         </span>
         <span style={{
           fontSize: "11px", fontWeight: "500",
@@ -130,14 +126,6 @@ function SessionHeader() {
           현재 작업
         </span>
       </div>
-
-      {hasStat && (
-        <span style={{ fontSize: "12px", color: "#9ca3af" }}>
-          {docCount > 0 && `문서 ${docCount}개`}
-          {docCount > 0 && tcCount > 0 && " · "}
-          {tcCount > 0 && `TC ${tcCount}개`}
-        </span>
-      )}
     </div>
   );
 }

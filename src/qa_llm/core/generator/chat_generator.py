@@ -21,19 +21,20 @@ class ChatGenerator:
         with open(path, encoding="utf-8") as f:
             return f.read()
 
-    def generate(self, message: str) -> str:
-
-        # intent 분석 
+    def generate(self, message: str, session_id: str = "") -> dict:
+        """
+        반환: {"answer": str, "requirement": str | None}
+        requirement는 이번 요청에서 새로 저장된 요구사항, 없으면 None
+        """
         intent_result = analyze_intent(message)
         intent = intent_result.get("intent", "question")
 
         print(f"[ChatGenerator] intent = {intent}")
 
-        #  requirement
         if intent == "requirement":
-            return handle_requirement(message)
+            answer, captured = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured}
 
-        # 나머지는 LLM 응답 생성 
         prompt = self.chat_prompt.format(
             intent=intent,
             input=message
@@ -41,5 +42,4 @@ class ChatGenerator:
 
         print("[ChatGenerator] prompt 생성 완료")
 
-        # LLM 호출
-        return llm_client.generate(prompt)
+        return {"answer": llm_client.generate(prompt), "requirement": None}

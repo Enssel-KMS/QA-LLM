@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 export const useQaStore = create((set) => ({
-  profile: null, // { id, color, name, teamId, teamLabel }
+  profile: null, // { id, name }
 
   requirement: "",
 
@@ -9,15 +9,12 @@ export const useQaStore = create((set) => ({
   testcases: [],
   summary: "",
 
-  status: "idle", // idle | loading | done | error
+  status: "idle",
   error: null,
 
-  // 세션 히스토리
-  sessions: [
-    { id: "s1", name: "로그인 실패 횟수 기반 잠금",  docCount: 2, tcCount: 8,  status: "active" },
-    { id: "s2", name: "결제 전 재고 소진 처리",      docCount: 3, tcCount: 12, status: "done"   },
-  ],
-  activeSessionId: "s1",
+  sessions: [],
+
+  activeSessionId: null,
 
   setProfile: (p) => set({ profile: p }),
   setRequirement: (r) => set({ requirement: r }),
@@ -27,31 +24,36 @@ export const useQaStore = create((set) => ({
   setStatus: (s) => set({ status: s }),
   setError: (e) => set({ error: e }),
 
-  addSession: () =>
-    set((state) => {
-      // 이미 "새 작업" 세션이 존재하면 그것을 활성화
-      const existing = state.sessions.find((s) => s.name === "새 작업" && s.docCount === 0 && s.tcCount === 0);
-      if (existing) {
-        return { activeSessionId: existing.id };
-      }
-      const id = `s-${Date.now()}`;
-      return {
-        sessions: [
-          { id, name: "새 작업", docCount: 0, tcCount: 0, status: "active" },
-          ...state.sessions,
-        ],
-        activeSessionId: id,
-      };
-    }),
+  setSessions: (sessions) => set({ sessions }),
+
+  addSession: (session) =>
+    set((state) => ({
+      sessions: [session, ...state.sessions],
+      activeSessionId: session.session_id, 
+    })),
 
   setActiveSession: (id) => set({ activeSessionId: id }),
 
   updateActiveSession: (data) =>
     set((state) => ({
       sessions: state.sessions.map((s) =>
-        s.id === state.activeSessionId ? { ...s, ...data } : s
+        s.session_id === state.activeSessionId
+          ? { ...s, ...data }
+          : s
       ),
     })),
+
+    removeSession: (sessionId) =>
+    set((state) => ({
+      sessions: state.sessions.filter(
+        (s) => s.session_id !== sessionId
+      ),
+      activeSessionId:
+        state.activeSessionId === sessionId
+          ? null
+          : state.activeSessionId,
+    })),
+
 
   setAll: ({ scenarios, testcases, summary }) =>
     set({
