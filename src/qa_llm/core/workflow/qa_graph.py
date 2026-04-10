@@ -46,6 +46,8 @@ class QAState(TypedDict):
     validation_results: Optional[List[dict]]
     retry_count: int
 
+    chunks: Optional[List]
+
 
 # ==========================================================
 # COMPONENT INITIALIZATION
@@ -94,11 +96,6 @@ def rag_node(state: QAState):
 
     store.add(chunks, vectors, session_id=session_id)
 
-    with SessionLocal() as db:
-        chunk_repo = ChunkRepository(db)
-        chunk_repo.upsert_many(session_id=session_uuid, chunks=chunks)
-        db.commit()
-
 
     chunks_for_bm25 = [
         {"id": c.chunk_id, "text": c.chunk_text, "metadata": {}}
@@ -122,6 +119,7 @@ def rag_node(state: QAState):
     return {
         "retrieved_docs": retrieved_docs,
         "source_chunk_ids": source_chunk_ids,
+        "chunks": chunks,
     }
 
 
@@ -230,6 +228,18 @@ def save_node(state: QAState):
 
     if not testcases:
         raise ValueError("No testcases found in state")
+    
+    chunks = state.get("chunks", [])
+    
+    if chunks:
+        with SessionLocal() as db:
+            chunk_repo = ChunkRepository(db)
+            chunk_repo.upsert_many(
+                session_id=UUID(state["session_id"]),
+                chunks=chunks
+            )
+            db.commit()
+
 
     repository.save_generation(
         session_id=UUID(state["session_id"]),
