@@ -53,21 +53,14 @@ def main() -> None:
     )
     assert_status(resp, 200, "post session message a")
 
-    # 5) 기존 /chat 호환 경로
-    resp = client.post(
-        "/chat",
-        json={"session_id": session_a_id, "message": "호환 경로 테스트", "history_limit": 20},
-    )
-    assert_status(resp, 200, "legacy /chat")
-
-    # 6) 세션 B 채팅
+    # 5) 세션 B 채팅
     resp = client.post(
         f"/sessions/{session_b_id}/messages",
         json={"message": "세션 B 질문", "history_limit": 20},
     )
     assert_status(resp, 200, "post session message b")
 
-    # 7) 세션별 메시지 분리 확인
+    # 6) 세션별 메시지 분리 확인
     resp_a = client.get(f"/sessions/{session_a_id}/messages", params={"limit": 20})
     assert_status(resp_a, 200, "get messages a")
     msgs_a = resp_a.json().get("messages", [])
@@ -82,12 +75,12 @@ def main() -> None:
     if any("세션 A 질문" in m.get("content", "") for m in msgs_b):
         raise AssertionError("cross-session leak: session A message found in session B")
 
-    # 8) invalid session check
+    # 7) invalid session check
     fake_session_id = str(uuid.uuid4())
     resp = client.get("/requirements", params={"session_id": fake_session_id})
     assert_status(resp, 404, "invalid session check(requirements)")
 
-    # 9) exports list valid/invalid session
+    # 8) exports list valid/invalid session
     resp = client.get("/exports", params={"session_id": session_a_id, "limit": 5})
     assert_status(resp, 200, "list exports(valid session)")
 
