@@ -12,6 +12,14 @@ class ChunkRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    def list_by_session(self, session_id: UUID) -> list[ChunkORM]:
+        return (
+            self.db.query(ChunkORM)
+            .filter(ChunkORM.session_id == session_id)
+            .order_by(ChunkORM.chunk_index)
+            .all()
+        )
+
     def upsert_many(self, session_id: UUID, chunks: list[Chunk]) -> list[str]:
         chunk_ids: list[str] = []
         for chunk in chunks:
@@ -20,23 +28,20 @@ class ChunkRepository:
         return chunk_ids
 
     def upsert(self, session_id: UUID, chunk: Chunk) -> ChunkORM:
-        chunk_uuid = UUID(chunk.chunk_id)
-        row = self.db.get(ChunkORM, chunk_uuid)
-
-        if row is None:
-            # DB has unique(source_file_path, chunk_index), so try natural-key lookup first.
-            row = (
+        
+        row = (
                 self.db.query(ChunkORM)
                 .filter(
-                    ChunkORM.source_file_path == chunk.source_file_path,
-                    ChunkORM.chunk_index == chunk.chunk_index,
+                        ChunkORM.source_file_path == chunk.source_file_path,
+                        ChunkORM.chunk_index == chunk.chunk_index,
                 )
-                .first()
-            )
+                    .first()
+        )
+        
 
         if row is None:
             row = ChunkORM(
-                chunk_id=chunk_uuid,
+                chunk_id=UUID(chunk.chunk_id),
                 session_id=session_id,
                 source_file_name=chunk.source_file_name,
                 source_file_path=chunk.source_file_path,
@@ -65,4 +70,5 @@ class ChunkRepository:
         row.sheet_name = chunk.sheet_name
         row.heading = chunk.heading
         row.chunk_text = chunk.chunk_text
+
         return row
