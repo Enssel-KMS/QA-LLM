@@ -23,7 +23,6 @@ class ApiSpecRepository:
         row = (
             self.db.query(ApiSpecORM)
             .filter(
-                ApiSpecORM.session_id == session_id,
                 ApiSpecORM.endpoint == spec["endpoint"],
                 ApiSpecORM.method == spec["method"],
             )
@@ -42,6 +41,7 @@ class ApiSpecRepository:
             self.db.add(row)
             return row
 
+        row.session_id = session_id
         row.headers = spec.get("headers")
         row.request_example = spec.get("request_example")
         row.expected_status = spec.get("expected_status")
