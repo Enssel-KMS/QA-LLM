@@ -63,11 +63,12 @@ def root():
 
 
 @app.post("/requirement/reset")
-def reset_requirement(session_id: UUID | None = None):
+def reset_requirement(session_id: UUID):
     from qa_llm.core.requirement.handler import reset
 
-    reset(str(session_id) if session_id else None)
-    return {"status": "ok", "session_id": str(session_id) if session_id else "all"}
+    _ensure_session_exists(session_id)
+    reset(str(session_id))
+    return {"status": "ok", "session_id": str(session_id)}
 
 
 @app.post("/qa/summary")
