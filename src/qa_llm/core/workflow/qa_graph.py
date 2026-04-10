@@ -376,6 +376,16 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
 
         # Save node
         if all_valid:
+            chunks = state.get("chunks", [])
+            if chunks:
+                with SessionLocal() as db:
+                    chunk_repo = ChunkRepository(db)
+                    chunk_repo.upsert_many(
+                        session_id=UUID(session_id),
+                        chunks=chunks
+                    )
+                    db.commit()
+                    
             repository.save_generation(
                 session_id=UUID(session_id),
                 requirement_id=requirement_id,

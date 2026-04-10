@@ -42,13 +42,10 @@ class VectorStore:
 
         if orphan_ids:
             self.collection.delete(ids=list(orphan_ids))
+        
+        where = self._build_where(source_file_path=source_file_path, session_id=session_id)
+        self.collection.delete(where=where)
 
-        self.collection.delete(
-            where={
-                "source_file_path": source_file_path,
-                "session_id": session_id,
-            }
-        )
 
         documents = [chunk.chunk_text for chunk in chunks]
 
@@ -138,11 +135,18 @@ class VectorStore:
         return metadatas[0].get("file_hash") == file_hash
 
     @staticmethod
-    def _build_where(source_file_path: str, session_id: str | None = None) -> dict:
-        where = {"source_file_path": source_file_path}
+    def _build_where(source_file_path: str | None, session_id: str | None) -> dict | None:
+        conditions = []
+        if source_file_path:
+            conditions.append({"source_file_path": {"$eq": source_file_path}})
         if session_id:
-            where["session_id"] = session_id
-        return where
+            conditions.append({"session_id": {"$eq": session_id}})
+
+        if len(conditions) == 0:
+            return None
+        if len(conditions) == 1:
+            return conditions[0]          
+        return {"$and": conditions}      
 
     def _validate_chunks(self, chunks: List[Chunk]) -> None:
         if not chunks:
