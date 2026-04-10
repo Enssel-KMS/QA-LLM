@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from qa_llm.db.models import RequirementORM
 from qa_llm.db.repositories.requirement_repository import RequirementRepository
 from qa_llm.db.session import SessionLocal
 
@@ -42,11 +41,8 @@ def get_requirement(session_id: str) -> str:
         return rows[0].description if rows else ""
 
 
-def reset(session_id: str | None = None) -> None:
+def reset(session_id: str) -> None:
     with SessionLocal() as db:
         repo = RequirementRepository(db)
-        if session_id:
-            repo.delete_by_session(UUID(session_id))
-        else:
-            db.query(RequirementORM).delete()
+        repo.delete_by_session(UUID(session_id))
         db.commit()
