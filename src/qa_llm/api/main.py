@@ -29,6 +29,7 @@ from qa_llm.rag.chunker import Chunker
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 from qa_llm.rag.api_spec_loader import load_api_spec
+from qa_llm.rag.schemas import LoadedDocument
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
 from qa_llm.db.repositories.api_spec_repository import ApiSpecRepository
 
@@ -151,6 +152,53 @@ async def upload_files(
         "session_id": str(session_id),
         "files": saved_files,
         "chunk_count": len(all_chunks)
+    }
+
+
+@app.post("/qa/context/text")
+async def upload_text_context(
+    session_id: UUID = Form(...),
+    text: str = Form(...),
+):
+    _ensure_session_exists(session_id)
+
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="텍스트가 비어 있습니다.")
+
+    virtual_path = f"text_input/{session_id}"
+
+    doc = LoadedDocument(
+        source_file_name="text_input",
+        source_file_path=virtual_path,
+        source_file_type="text",
+        file_hash=None,
+        page_no=None,
+        sheet_name=None,
+        heading=None,
+        text=text.strip(),
+    )
+
+    chunks = Chunker().split([doc])
+    if not chunks:
+        raise HTTPException(status_code=400, detail="청크 생성 실패: 텍스트를 처리할 수 없습니다.")
+
+    try:
+        embedding_results = Embedder().encode(chunks)
+        vectors = [r["embedding"] for r in embedding_results]
+        VectorStore().add(chunks, vectors, session_id=str(session_id))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"임베딩/벡터 저장 실패: {e}")
+
+    try:
+        with SessionLocal() as db:
+            ChunkRepository(db).upsert_many(session_id=session_id, chunks=chunks)
+            db.commit()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
+
+    return {
+        "session_id": str(session_id),
+        "chunk_count": len(chunks),
     }
 
 

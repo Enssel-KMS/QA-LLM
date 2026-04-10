@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, uploadFiles, updateSessionTitle } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -251,9 +251,22 @@ export default function GeneratePage() {
   const removeFile = (idx) => setFiles((prev) => prev.filter((_, i) => i !== idx));
   const removeApiSpec = (idx) => setApiSpecs((prev) => prev.filter((_, i) => i !== idx));
 
-  const handleApiSpecAdd = ({ files: specFiles, text }) => {
-    if (specFiles.length > 0 || text) {
-      setApiSpecs((prev) => [...prev, { files: specFiles, text }]);
+  const handleApiSpecAdd = async ({ files: specFiles, text }) => {
+    if (specFiles.length === 0 && !text) return;
+
+    setApiSpecs((prev) => [...prev, { files: specFiles, text }]);
+
+    if (!activeSessionId) return;
+
+    try {
+      if (specFiles.length > 0) {
+        await uploadFiles(activeSessionId, specFiles);
+      }
+      if (text) {
+        await uploadTextContext(activeSessionId, text);
+      }
+    } catch (err) {
+      console.error("API 명세서 업로드 실패:", err);
     }
   };
 
