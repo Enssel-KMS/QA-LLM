@@ -26,6 +26,31 @@ async function request(url, options = {}) {
 }
 
 
+export async function uploadFiles(sessionId, files) {
+  const formData = new FormData();
+  formData.append("session_id", sessionId);
+  files.forEach((file) => formData.append("files", file));
+
+  const res = await fetch(`${API_BASE_URL}/api/qa/files/upload`, {
+    method: "POST",
+    body: formData,
+  });
+
+  let text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(text || "서버 응답 파싱 실패");
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.detail || `HTTP ${res.status}`);
+  }
+
+  return data;
+}
+
 export async function generateTestcaseStream(formData, onEvent) {
   const res = await fetch(`${API_BASE_URL}/api/qa/generate/stream`, {
     method: "POST",

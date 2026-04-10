@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, updateSessionTitle } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -234,10 +234,18 @@ export default function GeneratePage() {
     e.target.style.height = Math.min(e.target.scrollHeight, 200) + "px";
   };
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const newFiles = Array.from(e.target.files);
     setFiles((prev) => [...prev, ...newFiles]);
     e.target.value = "";
+
+    if (newFiles.length > 0 && activeSessionId) {
+      try {
+        await uploadFiles(activeSessionId, newFiles);
+      } catch (err) {
+        console.error("파일 업로드 실패:", err);
+      }
+    }
   };
 
   const removeFile = (idx) => setFiles((prev) => prev.filter((_, i) => i !== idx));
@@ -342,7 +350,6 @@ export default function GeneratePage() {
       formData.append("session_id", activeSessionId);
       formData.append("requirement", requirementList[0]);
       formData.append("requirement_id", `REQ-${Date.now()}`);
-      files.forEach((file) => formData.append("files", file));
 
       await generateTestcaseStream(formData, (event) => {
         if (event.type === "summary") {

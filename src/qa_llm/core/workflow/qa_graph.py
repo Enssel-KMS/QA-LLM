@@ -11,14 +11,14 @@ from qa_llm.core.repository.testcase_repository import TestCaseRepository
 from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.schemas.domain.testcases import TestCase
 
-# RAG imports
-from qa_llm.rag.document_loader import DocumentLoader
-from qa_llm.rag.chunker import Chunker
+
+from qa_llm.rag.retriever import Retriever
+
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
-from qa_llm.rag.retriever import Retriever
+
+from qa_llm.db.session import SessionLocal  
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
-from qa_llm.db.session import SessionLocal
 
 
 # ==========================================================
@@ -33,7 +33,6 @@ class QAState(TypedDict):
     requirement_id: str
     summary: str
 
-    files: Optional[List[str]]
 
     retrieved_docs: Optional[List[dict]]
     source_chunk_ids: Optional[List[str]]
@@ -46,7 +45,6 @@ class QAState(TypedDict):
     validation_results: Optional[List[dict]]
     retry_count: int
 
-    chunks: Optional[List]
 
 
 # ==========================================================
@@ -58,8 +56,7 @@ testcase_generator = TestCaseGenerator()
 validator = TestCaseValidator()
 repository = TestCaseRepository()
 
-loader = DocumentLoader()
-chunker = Chunker()
+
 embedder = Embedder()
 store = VectorStore()
 
@@ -72,54 +69,49 @@ MAX_VALIDATION_RETRIES = 3
 # ==========================================================
 
 def rag_node(state: QAState):
+   
+
     print("===== RAG NODE START =====")
     print("state keys:", list(state.keys()))
-    print("files:", state.get("files"))
-
-    files = state.get("files")
-
-    if not files:
-        return {}
+    print("session_id:", state.get("session_id"))
 
     session_id = state["session_id"]
     session_uuid = UUID(session_id)
 
-    docs = []
+  
+    with SessionLocal() as db:
+        chunk_repo = ChunkRepository(db)
+        chunks = chunk_repo.list_by_session(session_uuid)
 
-    for file in files:
-        docs.extend(loader.load(file))
+    if not chunks:
+        return {}
 
-    chunks = chunker.split(docs)
-
-    embedding_results = embedder.encode(chunks)
-    vectors = [r["embedding"] for r in embedding_results]  
-
-    store.add(chunks, vectors, session_id=session_id)
-
-
+  
     chunks_for_bm25 = [
-        {"id": c.chunk_id, "text": c.chunk_text, "metadata": {}}
+        {
+            "id": str(c.chunk_id),
+            "text": c.chunk_text,
+            "metadata": {},
+        }
         for c in chunks
     ]
     retriever.build_bm25(chunks_for_bm25)
 
+    
     retrieved_docs = retriever.search(
         state["requirement"],
-        session_id=session_id
+        session_id=session_id,
     )
 
-    source_chunk_ids = [r["id"] for r in retrieved_docs] if retrieved_docs else []
 
     source_chunk_ids = [
-        str(item).split(":", 1)[1] if ":" in str(item) else str(item)
-        for item in source_chunk_ids
-    ]
-
+        str(item["id"]).split(":", 1)[1] if ":" in str(item["id"]) else str(item["id"])
+        for item in retrieved_docs
+    ] if retrieved_docs else []
 
     return {
         "retrieved_docs": retrieved_docs,
         "source_chunk_ids": source_chunk_ids,
-        "chunks": chunks,
     }
 
 
@@ -228,18 +220,6 @@ def save_node(state: QAState):
 
     if not testcases:
         raise ValueError("No testcases found in state")
-    
-    chunks = state.get("chunks", [])
-    
-    if chunks:
-        with SessionLocal() as db:
-            chunk_repo = ChunkRepository(db)
-            chunk_repo.upsert_many(
-                session_id=UUID(state["session_id"]),
-                chunks=chunks
-            )
-            db.commit()
-
 
     repository.save_generation(
         session_id=UUID(state["session_id"]),
@@ -294,7 +274,7 @@ graph = builder.compile()
 # STREAMING GENERATOR
 # ==========================================================
 
-async def stream_generate(session_id: str, requirement: str, requirement_id: str, summary: str, saved_files: list):
+async def stream_generate(session_id: str, requirement: str, requirement_id: str, summary: str):
     """Async generator that yields progress events for SSE streaming."""
 
     state = {
@@ -302,7 +282,6 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
         "requirement": requirement,
         "requirement_id": requirement_id,
         "summary": summary,
-        "files": saved_files,
         "retrieved_docs": None,
         "source_chunk_ids": [],
         "scenarios": [],
@@ -376,16 +355,7 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
 
         # Save node
         if all_valid:
-            chunks = state.get("chunks", [])
-            if chunks:
-                with SessionLocal() as db:
-                    chunk_repo = ChunkRepository(db)
-                    chunk_repo.upsert_many(
-                        session_id=UUID(session_id),
-                        chunks=chunks
-                    )
-                    db.commit()
-                    
+
             repository.save_generation(
                 session_id=UUID(session_id),
                 requirement_id=requirement_id,

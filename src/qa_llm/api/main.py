@@ -24,6 +24,12 @@ from qa_llm.core.schemas.domain.testcases import TestCase
 from qa_llm.core.workflow.qa_graph import graph, stream_generate
 from qa_llm.db.session import SessionLocal
 
+from qa_llm.rag.document_loader import DocumentLoader
+from qa_llm.rag.chunker import Chunker
+from qa_llm.rag.embedding import Embedder
+from qa_llm.rag.vector_store import VectorStore
+from qa_llm.db.repositories.chunk_repository import ChunkRepository
+
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
 
@@ -71,6 +77,68 @@ def reset_requirement(session_id: UUID):
     return {"status": "ok", "session_id": str(session_id)}
 
 
+@app.post("/qa/files/upload")
+async def upload_files(
+    session_id: UUID = Form(...),
+    files: List[UploadFile] = File(...),
+):
+    _ensure_session_exists(session_id)
+
+    loader = DocumentLoader()
+    chunker = Chunker()
+    embedder = Embedder()
+    store = VectorStore()
+
+    session_upload_dir = UPLOAD_DIR / str(session_id)
+    session_upload_dir.mkdir(parents=True, exist_ok=True)
+
+    saved_files = []
+
+    for file in files:
+        file_path = session_upload_dir / file.filename
+
+        with open(file_path, "wb") as f:
+            f.write(await file.read())
+
+        saved_files.append(str(file_path.resolve()))
+
+
+    all_chunks = []
+    for path in saved_files:
+        try:
+            print(f"[upload] loading: {path}")
+            docs = loader.load(path)
+            print(f"[upload] docs loaded: {len(docs)}")
+            file_chunks = chunker.split(docs)
+            print(f"[upload] chunks: {len(file_chunks)}")
+            if not file_chunks:
+                print(f"[upload] 청크 없음, 건너뜀: {path}")
+                continue
+            embedding_results = embedder.encode(file_chunks)
+            vectors = [r["embedding"] for r in embedding_results]
+            store.add(file_chunks, vectors, session_id=str(session_id))
+            all_chunks.extend(file_chunks)
+        except Exception as e:
+            print(f"[upload] 처리 실패 {path}: {e}")
+            raise HTTPException(status_code=500, detail=f"파일 처리 실패 ({Path(path).name}): {e}")
+
+    try:
+        with SessionLocal() as db:
+            repo = ChunkRepository(db)
+            repo.upsert_many(session_id=session_id, chunks=all_chunks)
+            db.commit()
+        print(f"[upload] DB 저장 완료: {len(all_chunks)}개 청크")
+    except Exception as e:
+        print(f"[upload] DB 저장 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
+
+    return {
+        "session_id": str(session_id),
+        "files": saved_files,
+        "chunk_count": len(all_chunks)
+    }
+
+
 @app.post("/qa/summary")
 async def generate_summary(
     session_id: UUID = Form(...),
@@ -101,21 +169,10 @@ async def generate_testcases(
     session_id: UUID = Form(...),
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    files: List[UploadFile] = File(None),
 ):
     _ensure_session_exists(session_id)
-    session_upload_dir = UPLOAD_DIR / str(session_id)
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
 
-    saved_files: list[str] = []
-
-    if files:
-        for file in files:
-            file_path = session_upload_dir / file.filename
-            with open(file_path, "wb") as f:
-                f.write(await file.read())
-            saved_files.append(str(file_path.resolve()))
-
+   
     try:
         summary = await summary_generator.generate(requirement)
         result = await run_in_threadpool(
@@ -125,11 +182,8 @@ async def generate_testcases(
                 "requirement": requirement,
                 "requirement_id": requirement_id,
                 "summary": summary,
-                "files": saved_files,
             },
         )
-    except (RuntimeError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"QA generate failed: {exc}")
 
@@ -149,30 +203,18 @@ async def generate_testcases_stream(
     session_id: UUID = Form(...),
     requirement: str = Form(...),
     requirement_id: str = Form(...),
-    files: List[UploadFile] = File(None),
 ):
     _ensure_session_exists(session_id)
-    session_upload_dir = UPLOAD_DIR / str(session_id)
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
-
-    saved_files = []
-    if files:
-        for file in files:
-            file_path = session_upload_dir / file.filename
-            with open(file_path, "wb") as f:
-                f.write(await file.read())
-            saved_files.append(str(file_path.resolve()))
 
     try:
         summary = await summary_generator.generate(requirement)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"QA stream init failed: {exc}")
+
 
     async def event_gen():
         yield f"data: {json.dumps({'type': 'summary', 'data': {'summary': summary}})}\n\n"
-        async for event in stream_generate(str(session_id), requirement, requirement_id, summary, saved_files):
+        async for event in stream_generate(str(session_id), requirement, requirement_id, summary):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(

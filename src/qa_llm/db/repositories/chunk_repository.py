@@ -12,6 +12,14 @@ class ChunkRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    def list_by_session(self, session_id: UUID) -> list[ChunkORM]:
+        return (
+            self.db.query(ChunkORM)
+            .filter(ChunkORM.session_id == session_id)
+            .order_by(ChunkORM.chunk_index)
+            .all()
+        )
+
     def upsert_many(self, session_id: UUID, chunks: list[Chunk]) -> list[str]:
         chunk_ids: list[str] = []
         for chunk in chunks:
