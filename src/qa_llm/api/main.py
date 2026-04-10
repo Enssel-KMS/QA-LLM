@@ -28,7 +28,9 @@ from qa_llm.rag.document_loader import DocumentLoader
 from qa_llm.rag.chunker import Chunker
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
+from qa_llm.rag.api_spec_loader import load_api_spec
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
+from qa_llm.db.repositories.api_spec_repository import ApiSpecRepository
 
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
@@ -104,16 +106,28 @@ async def upload_files(
 
 
     all_chunks = []
+    all_api_specs = []
+
     for path in saved_files:
+        suffix = Path(path).suffix.lower()
         try:
-            print(f"[upload] loading: {path}")
-            docs = loader.load(path)
-            print(f"[upload] docs loaded: {len(docs)}")
-            file_chunks = chunker.split(docs)
-            print(f"[upload] chunks: {len(file_chunks)}")
+            if suffix in (".json", ".yaml", ".yml"):
+                print(f"[upload] API spec loading: {path}")
+                result = load_api_spec(path, session_id)
+                file_chunks = result["chunks"]
+                all_api_specs.extend(result["api_specs"])
+                print(f"[upload] api_specs: {len(result['api_specs'])}, chunks: {len(file_chunks)}")
+            else:
+                print(f"[upload] loading: {path}")
+                docs = loader.load(path)
+                print(f"[upload] docs loaded: {len(docs)}")
+                file_chunks = chunker.split(docs)
+                print(f"[upload] chunks: {len(file_chunks)}")
+
             if not file_chunks:
                 print(f"[upload] 청크 없음, 건너뜀: {path}")
                 continue
+
             embedding_results = embedder.encode(file_chunks)
             vectors = [r["embedding"] for r in embedding_results]
             store.add(file_chunks, vectors, session_id=str(session_id))
@@ -124,10 +138,11 @@ async def upload_files(
 
     try:
         with SessionLocal() as db:
-            repo = ChunkRepository(db)
-            repo.upsert_many(session_id=session_id, chunks=all_chunks)
+            ChunkRepository(db).upsert_many(session_id=session_id, chunks=all_chunks)
+            if all_api_specs:
+                ApiSpecRepository(db).upsert_many(session_id=session_id, api_specs=all_api_specs)
             db.commit()
-        print(f"[upload] DB 저장 완료: {len(all_chunks)}개 청크")
+        print(f"[upload] DB 저장 완료: chunks={len(all_chunks)}, api_specs={len(all_api_specs)}")
     except Exception as e:
         print(f"[upload] DB 저장 실패: {e}")
         raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
