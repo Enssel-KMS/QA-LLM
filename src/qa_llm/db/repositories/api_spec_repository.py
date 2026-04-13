@@ -18,16 +18,19 @@ class ApiSpecRepository:
             row = self.upsert(session_id, spec)
             rows.append(row)
         return rows
+    
 
     def upsert(self, session_id: UUID, spec: dict[str, Any]) -> ApiSpecORM:
         row = (
             self.db.query(ApiSpecORM)
             .filter(
+                ApiSpecORM.session_id == session_id,  
                 ApiSpecORM.endpoint == spec["endpoint"],
                 ApiSpecORM.method == spec["method"],
             )
             .first()
         )
+
 
         if row is None:
             row = ApiSpecORM(
@@ -41,7 +44,6 @@ class ApiSpecRepository:
             self.db.add(row)
             return row
 
-        row.session_id = session_id
         row.headers = spec.get("headers")
         row.request_example = spec.get("request_example")
         row.expected_status = spec.get("expected_status")
