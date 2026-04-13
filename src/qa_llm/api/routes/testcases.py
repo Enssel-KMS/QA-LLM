@@ -73,7 +73,7 @@ def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depend
 
     source_rows = (
         db.query(TestCaseSourceORM, ChunkORM)
-        .join(ChunkORM, ChunkORM.chunk_id == TestCaseSourceORM.chunk_id)
+        .join(ChunkORM, ChunkORM.id == TestCaseSourceORM.chunk_ref_id)
         .filter(
             TestCaseSourceORM.session_id == session_id,
             ChunkORM.session_id == session_id,
@@ -86,10 +86,11 @@ def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depend
         {
             "id": str(source.id),
             "testcase_id": source.testcase_id,
-            "chunk_id": str(source.chunk_id),
+            "chunk_ref_id": str(source.chunk_ref_id),
             "source_role": source.source_role,
             "created_at": source.created_at,
             "chunk": {
+                "id": str(chunk.id),
                 "chunk_id": str(chunk.chunk_id),
                 "source_file_name": chunk.source_file_name,
                 "source_file_path": chunk.source_file_path,
