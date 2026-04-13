@@ -1,6 +1,9 @@
 import { create } from "zustand";
+import { fetchTestcases } from "./api";
 
-export const useQaStore = create((set) => ({
+
+
+export const useQaStore = create((set, get) => ({
   profile: null, // { id, name }
 
   requirement: "",
@@ -15,6 +18,9 @@ export const useQaStore = create((set) => ({
   sessions: [],
 
   activeSessionId: null,
+
+  // 세션별 GeneratePage 대화 상태 저장 (탭 전환 시 복원용)
+  conversationBySession: {},
 
   setProfile: (p) => set({ profile: p, activeSessionId: null, sessions: [] }),
   setRequirement: (r) => set({ requirement: r }),
@@ -55,6 +61,21 @@ export const useQaStore = create((set) => ({
     })),
 
 
+  saveConversation: (sessionId, data) =>
+    set((state) => ({
+      conversationBySession: {
+        ...state.conversationBySession,
+        [sessionId]: data,
+      },
+    })),
+
+  clearConversation: (sessionId) =>
+    set((state) => {
+      const next = { ...state.conversationBySession };
+      delete next[sessionId];
+      return { conversationBySession: next };
+    }),
+
   setAll: ({ scenarios, testcases, summary }) =>
     set({
       scenarios: scenarios || [],
@@ -70,4 +91,26 @@ export const useQaStore = create((set) => ({
       status: "idle",
       error: null,
     }),
+  
+  fetchTestcasesBySession: async () => {
+    const sessionId = get().activeSessionId;
+
+    if (!sessionId) return;
+
+    try {
+      set({ status: "loading" });
+
+      const res = await fetchTestcases(sessionId);
+
+      set({
+        testcases: res.testcases || [],
+        status: "idle",
+      });
+    } catch (e) {
+      set({
+        error: e.message,
+        status: "error",
+      });
+    }
+  },
 }));

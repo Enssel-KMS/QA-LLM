@@ -193,21 +193,63 @@ function AssistantMessage({ msg }) {
 // ── 메인 페이지 ──────────────────────────────────────────
 export default function GeneratePage() {
   const { isMobile, windowWidth } = useOutletContext();
-  const { requirement, setRequirement, activeSessionId, updateActiveSession } = useQaStore();
-  const [files, setFiles]         = useState([]);
-  const [apiSpecs, setApiSpecs]   = useState([]);   // { files, text }[]
-  const [messages, setMessages]   = useState([]);
-  const [processResult, setProcessResult] = useState(null);
+  const { requirement, setRequirement, activeSessionId, updateActiveSession, conversationBySession, saveConversation } = useQaStore();
+
+  // 마운트 시 이전 세션 대화 상태 복원
+  const savedConv = conversationBySession[activeSessionId] || {};
+  const [files, setFiles]         = useState(savedConv.files || []);
+  const [apiSpecs, setApiSpecs]   = useState(savedConv.apiSpecs || []);
+  const [messages, setMessages]   = useState(savedConv.messages || []);
+  const [processResult, setProcessResult] = useState(savedConv.processResult ?? null);
   const [isGenerating, setIsGenerating]   = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showApiModal, setShowApiModal]     = useState(false);
-
-  const [requirementList, setRequirementList] = useState([]);
+  const [requirementList, setRequirementList] = useState(savedConv.requirementList || []);
 
   const fileInputRef    = useRef(null);
   const attachBtnRef    = useRef(null);
   const textareaRef     = useRef(null);
   const messagesEndRef  = useRef(null);
+
+  // 최신 상태를 ref에 동기화 (unmount 시 저장에 사용)
+  const stateRef = useRef({ messages, files, apiSpecs, processResult, requirementList });
+  const sessionIdRef = useRef(activeSessionId);
+  stateRef.current = { messages, files, apiSpecs, processResult, requirementList };
+  sessionIdRef.current = activeSessionId;
+
+  // 언마운트(탭 이동) 시 현재 대화 상태를 스토어에 저장
+  useEffect(() => {
+    if (!activeSessionId) return;
+
+    saveConversation(activeSessionId, {
+      messages,
+      files,
+      apiSpecs,
+      processResult,
+      requirementList,
+    });
+  }, [messages, files, apiSpecs, processResult, requirementList]);
+
+  // 세션이 변경되면 해당 세션의 저장된 대화로 전환
+  const prevSessionRef = useRef(activeSessionId);
+  useEffect(() => {
+    if (prevSessionRef.current === activeSessionId) return;
+    
+    const prevSessionId = prevSessionRef.current;
+    prevSessionRef.current = activeSessionId;
+
+    if (prevSessionId) {
+    saveConversation(prevSessionId, stateRef.current);
+  }
+
+    const conv = conversationBySession[activeSessionId] || {};
+    setFiles(conv.files || []);
+    setApiSpecs(conv.apiSpecs || []);
+    setMessages(conv.messages || []);
+    setRequirementList(conv.requirementList || []);
+    setProcessResult(conv.processResult ?? null);
+
+  }, [activeSessionId]);
 
   // 오른쪽 프로세스 패널: 1100px 이상에서만 표시
   const showProcessPanel = windowWidth >= 1100;
@@ -215,12 +257,6 @@ export default function GeneratePage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
-  useEffect(() => {
-    if (activeSessionId) {
-      fetch(`/api/requirement/reset?session_id=${activeSessionId}`, { method: "POST" });
-    }
-  }, [activeSessionId]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {

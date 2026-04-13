@@ -35,6 +35,8 @@ class TestCaseDBRepository:
             self.db.add(row)
             return row
 
+    
+
         if row.session_id != session_id:
             raise ValueError(f"Testcase '{testcase.testcase_id}' belongs to another session")
 
@@ -48,3 +50,10 @@ class TestCaseDBRepository:
         row.expected_result = testcase.expected_result
         row.review_status = testcase.review_status
         return row
+    
+    def list_by_session(self, session_id: UUID) -> list[TestCaseORM]:
+        return (
+            self.db.query(TestCaseORM)
+            .filter(TestCaseORM.session_id == session_id)
+            .all()
+        )

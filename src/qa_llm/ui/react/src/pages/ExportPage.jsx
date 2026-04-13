@@ -1,77 +1,9 @@
 // pages/ExportPage.jsx
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect} from "react";
 import * as XLSX from "xlsx";
 import { useQaStore } from "../features/qa/store";
 
-// ── 샘플 데이터 ────────────────────────────────────────────
-const SAMPLE_TESTCASES = [
-  {
-    testcase_id: "TC-001", req_id: "REQ-AUTH-001", feature: "사용자 인증", priority: "HIGH",
-    title: "올바른 자격증명으로 로그인 성공",
-    scenario: "사용자가 올바른 이메일/비밀번호를 입력하여 로그인한다",
-    api_endpoint: "/api/v1/auth/login", method: "POST",
-    request_headers: '{"Content-Type": "application/json"}',
-    input_data: '{"email": "test@example.com", "password": "correct"}',
-    expected_status: "200",
-    steps: ["로그인 페이지로 이동", "올바른 이메일 입력", "올바른 비밀번호 입력", "로그인 버튼 클릭"],
-    expected_result: "200 OK와 함께 JWT 토큰 반환",
-  },
-  {
-    testcase_id: "TC-002", req_id: "REQ-AUTH-001", feature: "사용자 인증", priority: "MEDIUM",
-    title: "60분 후 토큰 만료 검증",
-    scenario: "비활동 상태 60분 경과 후 토큰이 만료된다",
-    api_endpoint: "/api/v1/user/profile", method: "GET",
-    request_headers: '{"Authorization": "Bearer <expired_token>"}',
-    input_data: "-",
-    expected_status: "401",
-    steps: ["유효한 토큰으로 인증", "60분 대기", "보호된 리소스 접근 시도"],
-    expected_result: "401 Unauthorized 응답과 토큰 만료 메시지",
-  },
-  {
-    testcase_id: "TC-003", req_id: "REQ-AUTH-002", feature: "사용자 인증", priority: "HIGH",
-    title: "잘못된 자격증명으로 로그인 실패",
-    scenario: "사용자가 잘못된 비밀번호를 입력하여 로그인 시도한다",
-    api_endpoint: "/api/v1/auth/login", method: "POST",
-    request_headers: '{"Content-Type": "application/json"}',
-    input_data: '{"email": "test@example.com", "password": "wrong"}',
-    expected_status: "401",
-    steps: ["로그인 페이지로 이동", "올바른 이메일 입력", "잘못된 비밀번호 입력", "로그인 버튼 클릭"],
-    expected_result: "401 오류와 함께 '인증 실패' 메시지 표시",
-  },
-  {
-    testcase_id: "TC-004", req_id: "REQ-AUTH-002", feature: "사용자 인증", priority: "LOW",
-    title: "비밀번호 재설정 이메일 발송",
-    scenario: "사용자가 비밀번호 재설정을 요청한다",
-    api_endpoint: "/api/v1/auth/reset-password", method: "POST",
-    request_headers: '{"Content-Type": "application/json"}',
-    input_data: '{"email": "test@example.com"}',
-    expected_status: "200",
-    steps: ["'비밀번호 찾기' 클릭", "이메일 입력", "전송 버튼 클릭", "이메일 수신함 확인"],
-    expected_result: "재설정 링크가 포함된 이메일이 5분 이내 도착",
-  },
-  {
-    testcase_id: "TC-005", req_id: "REQ-PROFILE-001", feature: "프로필 관리", priority: "MEDIUM",
-    title: "만료된 토큰으로 프로필 접근 차단",
-    scenario: "만료된 토큰으로 프로필 API 접근 시 차단된다",
-    api_endpoint: "/api/v1/user/profile", method: "GET",
-    request_headers: '{"Authorization": "Bearer <expired>"}',
-    input_data: "-",
-    expected_status: "401",
-    steps: ["만료된 토큰 준비", "프로필 API 호출", "응답 상태 확인"],
-    expected_result: "401과 함께 토큰 재발급 안내 응답",
-  },
-  {
-    testcase_id: "TC-006", req_id: "REQ-PROFILE-001", feature: "프로필 관리", priority: "LOW",
-    title: "사용자 프로필 정보 수정",
-    scenario: "인증된 사용자가 자신의 프로필을 수정한다",
-    api_endpoint: "/api/v1/user/profile", method: "PUT",
-    request_headers: '{"Authorization": "Bearer <valid>", "Content-Type": "application/json"}',
-    input_data: '{"name": "홍길동", "phone": "010-0000-0000"}',
-    expected_status: "200",
-    steps: ["프로필 설정 페이지 이동", "이름 수정", "저장 클릭", "변경사항 확인"],
-    expected_result: "200과 함께 수정된 프로필 정보 반환",
-  },
-];
+
 
 const METHOD_COLORS = {
   GET:    { bg: "#eff6ff", color: "#1d4ed8" },
@@ -257,23 +189,42 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
 
 // ── 메인 ──────────────────────────────────────────────────
 export default function ExportPage() {
-  const { testcases: storeTc } = useQaStore();
-  const rawTc = storeTc.length > 0 ? storeTc : SAMPLE_TESTCASES;
+  const { activeSessionId } = useQaStore();
 
-  // 요구사항별 그룹핑
+  const [rawTc, setRawTc] = useState([]);
+
+  useEffect(() => {
+    async function fetchData() {
+      if (!activeSessionId) return;
+
+      const res = await fetch(`/api/testcases?session_id=${activeSessionId}`);
+      const data = await res.json();
+
+      setRawTc(data.testcases || []);
+    }
+
+    fetchData();
+  }, [activeSessionId]);
+
   const grouped = useMemo(() => {
     const map = {};
     rawTc.forEach((tc) => {
-      const reqId = tc.req_id || "REQ-UNKNOWN";
+      const reqId = tc.requirement_id || "REQ-UNKNOWN"; // 🔥 수정
       if (!map[reqId]) map[reqId] = [];
       map[reqId].push(tc);
     });
     return map;
   }, [rawTc]);
 
+
   const allTcIds = rawTc.map((tc) => tc.testcase_id);
 
-  const [selectedIds, setSelectedIds] = useState(new Set(allTcIds));
+  const [selectedIds, setSelectedIds] = useState(new Set());
+
+  useEffect(() => {
+    setSelectedIds(new Set(rawTc.map(tc => tc.testcase_id)));
+  }, [rawTc]);
+  
   const [expandedReqs, setExpandedReqs] = useState(new Set());
 
   const selectedTcs = useMemo(() => {
@@ -324,11 +275,11 @@ export default function ExportPage() {
       "예상 상태코드", "테스트 단계", "예상 결과",
     ];
     const rows = tcList.map((tc) => [
-      tc.req_id || "",
+      tc.requirement_id || "",
       tc.testcase_id || "",
       tc.title || "",
       tc.feature || "",
-      tc.scenario || tc.description || "",
+      tc.description || "",
       tc.api_endpoint || "",
       tc.method || "",
       tc.request_headers || "",
@@ -344,11 +295,11 @@ export default function ExportPage() {
   };
 
   const COLS = [
-    { key: "req_id",           label: "Requirement ID",  w: 130 },
+    { key: "requirement_id",   label: "Requirement ID",  w: 130 },
     { key: "testcase_id",      label: "TestCase ID",     w: 110 },
     { key: "title",            label: "Title",           w: 160 },
     { key: "feature",          label: "Feature",         w: 100 },
-    { key: "scenario",         label: "Scenario",        w: 160 },
+    { key: "description",      label: "Scenario",        w: 160 },
     { key: "api_endpoint",     label: "API Endpoint",    w: 160 },
     { key: "method",           label: "Method",          w: 80  },
     { key: "request_headers",  label: "Request Headers", w: 140 },
@@ -481,7 +432,7 @@ export default function ExportPage() {
                       }}
                     >
                       <td style={{ padding: "12px 14px", color: "#374151" }}>
-                        <TruncatedCell text={tc.req_id || ""} maxW={110} />
+                        <TruncatedCell text={tc.requirement_id || ""} maxW={110} />
                       </td>
                       <td style={{ padding: "12px 14px" }}>
                         <span style={{ fontSize: 12, fontWeight: 600, color: "#3b82f6" }}>
@@ -495,7 +446,7 @@ export default function ExportPage() {
                         <TruncatedCell text={tc.feature || ""} maxW={90} />
                       </td>
                       <td style={{ padding: "12px 14px", color: "#6b7280" }}>
-                        <TruncatedCell text={tc.scenario || tc.description || ""} maxW={148} />
+                        <TruncatedCell text={tc.description || ""} maxW={148} />
                       </td>
                       <td style={{ padding: "12px 14px", color: "#374151", fontFamily: "monospace", fontSize: 11 }}>
                         <TruncatedCell text={tc.api_endpoint || ""} maxW={148} />
