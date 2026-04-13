@@ -217,6 +217,11 @@ export default function GeneratePage() {
   }, [messages]);
 
   useEffect(() => {
+    setFiles([]);
+    setApiSpecs([]);
+    setMessages([]);
+    setRequirementList([]);
+    setProcessResult(null);
     if (activeSessionId) {
       fetch(`/api/requirement/reset?session_id=${activeSessionId}`, { method: "POST" });
     }
