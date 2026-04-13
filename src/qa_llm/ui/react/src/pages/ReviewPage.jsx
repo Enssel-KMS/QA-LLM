@@ -441,8 +441,10 @@ export default function ReviewPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchTestcasesBySession();
-  }, []);
+    if (activeSessionId) {
+      fetchTestcasesBySession(activeSessionId);
+    }
+  }, [activeSessionId]);
 
   // 활성 세션이 있으면 샘플 데이터 대신 빈 배열 사용 (실제 데이터 로딩 대기)
   const rawTestcases =
