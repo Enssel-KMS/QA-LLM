@@ -3,6 +3,7 @@
 import re
 import hashlib
 from typing import List
+from uuid import uuid4
 
 from qa_llm.rag.schemas import Chunk, LoadedDocument
 
@@ -43,8 +44,13 @@ class Chunker:
 
         return sentences
 
-    def _make_chunk_id(self, file_hash: str, chunk_index: int) -> str:
-        raw = f"{file_hash}_{chunk_index}"
+    def _make_chunk_id(self, file_hash: str | None, chunk_index: int) -> str:
+        if file_hash:
+            base = file_hash
+        else:
+            base = str(uuid4())
+
+        raw = f"{base}_{chunk_index}"
         return hashlib.md5(raw.encode()).hexdigest()
 
     def _flush_chunk(self, current_chunk, doc, chunk_index) -> Chunk:
