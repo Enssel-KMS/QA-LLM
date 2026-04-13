@@ -32,7 +32,7 @@ class TestCaseSourceRepository:
                     id=uuid.uuid4(),
                     session_id=session_id,
                     testcase_id=testcase_id,
-                    chunk_id=UUID(chunk_id),
+                    chunk_ref_id=UUID(chunk_id),
                     source_role="primary" if idx == 0 else "secondary",
                 )
             )

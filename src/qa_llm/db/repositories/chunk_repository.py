@@ -25,7 +25,7 @@ class ChunkRepository:
         chunk_ids: list[str] = []
         for chunk in chunks:
             row = self.upsert(session_id, chunk)
-            chunk_ids.append(str(row.chunk_id))
+            chunk_ids.append(str(row.id))
         return chunk_ids
 
     
