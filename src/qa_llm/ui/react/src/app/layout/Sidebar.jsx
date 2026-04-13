@@ -1,11 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQaStore } from "../../features/qa/store";
-import { fetchSessions, createSession } from "../../features/qa/api";
+import { fetchSessions, createSession, deleteSession } from "../../features/qa/api";
 
 export default function Sidebar({ isMobile, onClose }) {
   const navigate = useNavigate();
-  const { sessions, activeSessionId, addSession, setSessions, setActiveSession, profile } = useQaStore();
+  const { sessions, activeSessionId, addSession, setSessions, setActiveSession, removeSession, profile } = useQaStore();
+  const [hoveredId, setHoveredId] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  const menuRef = useRef(null);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -38,6 +43,35 @@ export default function Sidebar({ isMobile, onClose }) {
     navigate("/generate");
     if (isMobile) onClose();
   };
+
+  const handleDeleteSession = async (e, sessionId) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    try {
+      await deleteSession(sessionId);
+      removeSession(sessionId);
+    } catch (err) {
+      console.error("세션 삭제 실패:", err);
+    }
+  };
+
+  const handleMenuToggle = (e, sessionId) => {
+    e.stopPropagation();
+    if (openMenuId === sessionId) {
+      setOpenMenuId(null);
+    } else {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setMenuPos({ top: rect.bottom + 4, left: rect.left - 100 });
+      setOpenMenuId(sessionId);
+    }
+  };
+
+  // 외부 클릭 시 메뉴 닫기
+  useEffect(() => {
+    const handleClickOutside = () => setOpenMenuId(null);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   return (
     <div style={{
@@ -133,48 +167,130 @@ export default function Sidebar({ isMobile, onClose }) {
           최근 작업
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }} ref={menuRef}>
           {sessions.map((session) => {
             const isActive = session.session_id === activeSessionId;
+            const isHovered = hoveredId === session.session_id;
+            const isMenuOpen = openMenuId === session.session_id;
 
             return (
-              <button
+              <div
                 key={session.session_id}
-                onClick={() => handleSelectSession(session.session_id)}
-                style={{
-                  width: "100%",
-                  padding: "8px 10px",
-                  background: isActive ? "#eff6ff" : "none",
-                  border: "none",
-                  borderRadius: "7px",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  transition: "background 0.12s",
-                  fontFamily: "inherit",
-                }}
-                onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "#f9fafb"; }}
-                onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "none"; }}
+                style={{ position: "relative" }}
+                onMouseEnter={() => setHoveredId(session.session_id)}
+                onMouseLeave={() => setHoveredId(null)}
               >
-                <span style={{
-                  width: "7px", height: "7px",
-                  borderRadius: "50%",
-                  background: isActive ? "#2563eb" : "#d1d5db",
-                  flexShrink: 0,
-                }} />
-                <span style={{
-                  fontSize: "13px",
-                  color: isActive ? "#1d4ed8" : "#374151",
-                  fontWeight: isActive ? "600" : "400",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}>
-                  {session.title}
-                </span>
-              </button>
+                <div
+                  style={{
+                    width: "100%",
+                    padding: "7px 6px 7px 10px",
+                    background: isActive ? "#eff6ff" : isHovered ? "#f3f4f6" : "none",
+                    borderRadius: "7px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    transition: "background 0.12s",
+                    boxSizing: "border-box",
+                  }}
+                  onClick={() => handleSelectSession(session.session_id)}
+                >
+                  <span style={{
+                    fontSize: "13px",
+                    color: isActive ? "#1d4ed8" : "#374151",
+                    fontWeight: isActive ? "600" : "400",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    flex: 1,
+                    minWidth: 0,
+                  }}>
+                    {session.title}
+                  </span>
+
+                  {/* ... 버튼 - hover 시 표시 */}
+                  <button
+                    onClick={(e) => handleMenuToggle(e, session.session_id)}
+                    style={{
+                      flexShrink: 0,
+                      width: "24px",
+                      height: "24px",
+                      borderRadius: "5px",
+                      border: "none",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#9ca3af",
+                      background: isMenuOpen ? "#e5e7eb" : "transparent",
+                      cursor: "pointer",
+                      opacity: (isHovered || isMenuOpen) ? 1 : 0,
+                      transition: "opacity 0.1s, background 0.1s",
+                      padding: 0,
+                      fontFamily: "inherit",
+                      alignSelf: "flex-end",
+                      marginBottom: "1px",
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "#e5e7eb"; e.currentTarget.style.color = "#374151"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = isMenuOpen ? "#e5e7eb" : "transparent"; e.currentTarget.style.color = "#9ca3af"; }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                      <circle cx="2.5" cy="8" r="1.5" />
+                      <circle cx="8" cy="8" r="1.5" />
+                      <circle cx="13.5" cy="8" r="1.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* 드롭다운 메뉴 - portal로 overflow 영역 밖에 렌더링 */}
+                {isMenuOpen && createPortal(
+                  <div
+                    onMouseDown={(e) => e.stopPropagation()}
+                    style={{
+                      position: "fixed",
+                      top: menuPos.top,
+                      left: menuPos.left,
+                      zIndex: 9999,
+                      background: "#ffffff",
+                      border: "1px solid #e5e7eb",
+                      borderRadius: "8px",
+                      boxShadow: "0 8px 24px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.06)",
+                      minWidth: "130px",
+                      padding: "4px",
+                    }}
+                  >
+                    <button
+                      onClick={(e) => handleDeleteSession(e, session.session_id)}
+                      style={{
+                        width: "100%",
+                        padding: "7px 10px",
+                        background: "none",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        textAlign: "left",
+                        fontSize: "13px",
+                        color: "#ef4444",
+                        fontFamily: "inherit",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        fontWeight: "500",
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = "#fef2f2"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                      </svg>
+                      삭제
+                    </button>
+                  </div>,
+                  document.body
+                )}
+              </div>
             );
           })}
         </div>

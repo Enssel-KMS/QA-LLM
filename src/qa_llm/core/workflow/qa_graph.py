@@ -86,7 +86,12 @@ def rag_node(state: QAState):
     if not chunks:
         return {}
 
-  
+    # (session_id, chunk_id) → chunks.id(PK) 매핑: 세션 격리 보장
+    chunk_pk_map = {
+        (str(c.session_id), str(c.chunk_id)): str(c.id)
+        for c in chunks
+    }
+
     chunks_for_bm25 = [
         {
             "id": str(c.chunk_id),
@@ -97,17 +102,23 @@ def rag_node(state: QAState):
     ]
     retriever.build_bm25(chunks_for_bm25)
 
-    
     retrieved_docs = retriever.search(
         state["requirement"],
         session_id=session_id,
     )
 
-
-    source_chunk_ids = [
-        str(item["id"]).split(":", 1)[1] if ":" in str(item["id"]) else str(item["id"])
-        for item in retrieved_docs
-    ] if retrieved_docs else []
+    source_chunk_ids = []
+    if retrieved_docs:
+        for item in retrieved_docs:
+            raw_id = str(item["id"])
+            # vector store ID 형식: "{session_id}:{chunk_id}"
+            if ":" in raw_id:
+                vs_session_id, logical_chunk_id = raw_id.split(":", 1)
+            else:
+                vs_session_id, logical_chunk_id = session_id, raw_id
+            pk = chunk_pk_map.get((vs_session_id, logical_chunk_id))
+            if pk:
+                source_chunk_ids.append(pk)
 
     return {
         "retrieved_docs": retrieved_docs,

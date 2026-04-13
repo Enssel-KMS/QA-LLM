@@ -213,8 +213,8 @@ class VectorStore:
         return {
             "source_file_name": chunk.source_file_name,
             "source_file_path": chunk.source_file_path,
-            "source_file_type": chunk.source_file_type,
-            "file_hash": chunk.file_hash,
+            "source_file_type": chunk.source_file_type or "",
+            "file_hash": chunk.file_hash or "",
             "chunk_index": chunk.chunk_index,
             "page_no": chunk.page_no if chunk.page_no is not None else -1,
             "sheet_name": chunk.sheet_name or "",

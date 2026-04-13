@@ -20,28 +20,30 @@ class ChunkRepository:
             .all()
         )
 
+    
     def upsert_many(self, session_id: UUID, chunks: list[Chunk]) -> list[str]:
         chunk_ids: list[str] = []
         for chunk in chunks:
             row = self.upsert(session_id, chunk)
-            chunk_ids.append(str(row.chunk_id))
+            chunk_ids.append(str(row.id))
         return chunk_ids
 
+    
     def upsert(self, session_id: UUID, chunk: Chunk) -> ChunkORM:
-        
+        chunk_uuid = UUID(chunk.chunk_id)
+
         row = (
-                self.db.query(ChunkORM)
-                .filter(
-                        ChunkORM.source_file_path == chunk.source_file_path,
-                        ChunkORM.chunk_index == chunk.chunk_index,
-                )
-                    .first()
+            self.db.query(ChunkORM)
+            .filter(
+                ChunkORM.session_id == session_id,
+                ChunkORM.chunk_id == chunk_uuid,
+            )
+            .first()
         )
-        
 
         if row is None:
             row = ChunkORM(
-                chunk_id=UUID(chunk.chunk_id),
+                chunk_id=chunk_uuid,
                 session_id=session_id,
                 source_file_name=chunk.source_file_name,
                 source_file_path=chunk.source_file_path,
@@ -55,11 +57,6 @@ class ChunkRepository:
             )
             self.db.add(row)
             return row
-
-        if row.session_id != session_id:
-            raise ValueError(
-                f"Chunk '{row.chunk_id}' already exists in another session for path '{chunk.source_file_path}'"
-            )
 
         row.source_file_name = chunk.source_file_name
         row.source_file_path = chunk.source_file_path

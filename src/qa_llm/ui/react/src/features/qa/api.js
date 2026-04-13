@@ -164,3 +164,27 @@ export async function sendChat(message, sessionId) {
     body: JSON.stringify({ message }),
   });
 }
+
+export async function uploadTextContext(sessionId, text) {
+  const formData = new FormData();
+  formData.append("session_id", sessionId);
+  formData.append("text", text);
+
+  const res = await fetch(`${API_BASE_URL}/api/qa/context/text`, {
+    method: "POST",
+    body: formData,
+  });
+
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error("서버 응답 파싱 실패");
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.detail || `HTTP ${res.status}`);
+  }
+
+  return data;
+}
