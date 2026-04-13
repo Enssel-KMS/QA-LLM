@@ -455,25 +455,25 @@ export default function ReviewPage() {
       : SAMPLE_TESTCASES;
 
   const [testcases, setTestcases] = useState(() =>
-    rawTestcases.map((tc, i) => ({
-      req_id: `REQ-${String(Math.floor(i / 2) + 1).padStart(3, "0")}`,
-      preconditions: "",
+    rawTestcases.map((tc) => ({
       ...tc,
+      req_id: tc.requirement_id,  
+      preconditions: "",
       test_steps: (tc.test_steps || []).map(normalizeStep),
     }))
   );
 
 
-    useEffect(() => {
+  useEffect(() => {
       setTestcases(
-        storeTestcases.map((tc, i) => ({
-          req_id: `REQ-${String(Math.floor(i / 2) + 1).padStart(3, "0")}`,
-          preconditions: "",
+        storeTestcases.map((tc) => ({
           ...tc,
+          req_id: tc.requirement_id,  
+          preconditions: "",
           test_steps: (tc.test_steps || []).map(normalizeStep),
         }))
       );
-    }, [storeTestcases]);
+  }, [storeTestcases]);
 
 
   // 요구사항별 그룹
