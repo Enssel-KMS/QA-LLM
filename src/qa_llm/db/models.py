@@ -8,6 +8,8 @@ from uuid import UUID
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from uuid import uuid4
+from sqlalchemy import UniqueConstraint
 
 
 class Base(DeclarativeBase):
@@ -97,6 +99,7 @@ class ScenarioORM(Base):
 
 class TestCaseORM(Base):
     __tablename__ = "testcases"
+    
 
     testcase_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     session_id: Mapped[UUID] = mapped_column(
@@ -129,7 +132,13 @@ class TestCaseORM(Base):
 class ChunkORM(Base):
     __tablename__ = "chunks"
 
-    chunk_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        primary_key=True,
+        default=uuid4
+    )
+
+    chunk_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
     session_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("sessions.session_id", ondelete="CASCADE"),
@@ -145,6 +154,10 @@ class ChunkORM(Base):
     heading: Mapped[str | None] = mapped_column(String(255), nullable=True)
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    
+    __table_args__ = (
+        UniqueConstraint("session_id", "chunk_id", name="uq_chunks_session_chunk"),
+    )
 
 
 class TestCaseSourceORM(Base):
@@ -161,11 +174,13 @@ class TestCaseSourceORM(Base):
         ForeignKey("testcases.testcase_id", ondelete="CASCADE"),
         nullable=False,
     )
-    chunk_id: Mapped[UUID] = mapped_column(
+
+    chunk_ref_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("chunks.chunk_id", ondelete="CASCADE"),
+        ForeignKey("chunks.id", ondelete="CASCADE"),
         nullable=False,
     )
+
     source_role: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
