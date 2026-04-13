@@ -179,3 +179,23 @@ def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Sessio
             for row in rows
         ],
     }
+
+@router.get("/testcases")
+def list_testcases(session_id: UUID, db: Session = Depends(get_db)) -> dict:
+    ensure_session_exists(db, session_id)
+
+    rows = (
+        db.query(TestCaseORM)
+        .filter(TestCaseORM.session_id == session_id)
+        .order_by(TestCaseORM.created_at.desc())
+        .all()
+    )
+
+    return {
+        "session_id": str(session_id),
+        "count": len(rows),
+        "testcases": [
+            _serialize_testcase(row, None)
+            for row in rows
+        ],
+    }

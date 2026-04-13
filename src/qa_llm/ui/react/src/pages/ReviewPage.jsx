@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
 
@@ -432,10 +432,25 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
 // ── 메인 페이지 ────────────────────────────────────────────
 export default function ReviewPage() {
   const { isMobile } = useOutletContext();
-  const { testcases: storeTestcases, setTestcases: setStoreTestcases } = useQaStore();
+  const {
+      testcases: storeTestcases,
+      setTestcases: setStoreTestcases,
+      fetchTestcasesBySession,
+      activeSessionId,
+    } = useQaStore();
   const navigate = useNavigate();
 
-  const rawTestcases = storeTestcases.length > 0 ? storeTestcases : SAMPLE_TESTCASES;
+  useEffect(() => {
+    fetchTestcasesBySession();
+  }, []);
+
+  // 활성 세션이 있으면 샘플 데이터 대신 빈 배열 사용 (실제 데이터 로딩 대기)
+  const rawTestcases =
+    storeTestcases.length > 0
+      ? storeTestcases
+      : activeSessionId
+      ? []
+      : SAMPLE_TESTCASES;
 
   const [testcases, setTestcases] = useState(() =>
     rawTestcases.map((tc, i) => ({
@@ -445,6 +460,19 @@ export default function ReviewPage() {
       test_steps: (tc.test_steps || []).map(normalizeStep),
     }))
   );
+
+
+    useEffect(() => {
+      setTestcases(
+        storeTestcases.map((tc, i) => ({
+          req_id: `REQ-${String(Math.floor(i / 2) + 1).padStart(3, "0")}`,
+          preconditions: "",
+          ...tc,
+          test_steps: (tc.test_steps || []).map(normalizeStep),
+        }))
+      );
+    }, [storeTestcases]);
+
 
   // 요구사항별 그룹
   const reqGroups = useMemo(() => {

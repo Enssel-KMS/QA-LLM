@@ -188,3 +188,9 @@ export async function uploadTextContext(sessionId, text) {
 
   return data;
 }
+
+export async function fetchTestcases(sessionId) {
+  return request(`/api/testcases?session_id=${sessionId}`, {
+    method: "GET",
+  });
+}
