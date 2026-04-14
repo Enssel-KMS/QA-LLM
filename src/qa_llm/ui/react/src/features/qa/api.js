@@ -194,3 +194,22 @@ export async function fetchTestcases(sessionId) {
     method: "GET",
   });
 }
+
+export async function fetchDocuments(sessionId) {
+  return request(`/api/documents?session_id=${sessionId}`, {
+    method: "GET",
+  });
+}
+
+export async function setDocumentAiEnabled(documentId, sessionId, aiEnabled) {
+  return request(`/api/documents/${documentId}/ai-enabled`, {
+    method: "PATCH",
+    body: JSON.stringify({ session_id: sessionId, ai_enabled: aiEnabled }),
+  });
+}
+
+export async function deleteDocument(documentId, sessionId) {
+  return request(`/api/documents/${documentId}?session_id=${sessionId}`, {
+    method: "DELETE",
+  });
+}

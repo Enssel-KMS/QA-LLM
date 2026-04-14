@@ -92,6 +92,7 @@ def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depend
             "chunk": {
                 "id": str(chunk.id),
                 "chunk_id": str(chunk.chunk_id),
+                "document_id": str(chunk.document_id),
                 "source_file_name": chunk.source_file_name,
                 "source_file_path": chunk.source_file_path,
                 "source_file_type": chunk.source_file_type,

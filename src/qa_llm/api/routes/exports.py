@@ -59,10 +59,10 @@ def create_export(req: ExportRequest) -> dict:
         raise HTTPException(status_code=400, detail="export_type must be xlsx or csv")
 
     if export_type == "xlsx":
-        exporter = ExcelExporter()
+        exporter = ExcelExporter(export_dir=f"project_data/uploads/{req.session_id}/exports")
         file_path = exporter.export_to_excel(testcases)
     else:
-        export_dir = Path(__file__).resolve().parents[4] / "project_data" / "exports"
+        export_dir = Path(__file__).resolve().parents[4] / "project_data" / "uploads" / str(req.session_id) / "exports"
         export_dir.mkdir(parents=True, exist_ok=True)
         filename = f"testcases_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         file_path = export_dir / filename
