@@ -39,6 +39,33 @@ class SessionORM(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 
+class DocumentORM(Base):
+    __tablename__ = "documents"
+
+    document_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(Text, nullable=False)
+    file_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    file_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    upload_status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'uploaded'"))
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+    __table_args__ = (
+        CheckConstraint(
+            "upload_status IN ('uploaded', 'processing', 'ready', 'failed')",
+            name="chk_documents_upload_status",
+        ),
+    )
+
+
 class RequirementORM(Base):
     __tablename__ = "requirements"
 
@@ -142,6 +169,11 @@ class ChunkORM(Base):
     session_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("sessions.session_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    document_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("documents.document_id", ondelete="CASCADE"),
         nullable=False,
     )
     source_file_name: Mapped[str] = mapped_column(String(255), nullable=False)
