@@ -17,6 +17,7 @@ class LoadedDocument:
 @dataclass
 class Chunk:
     chunk_id: str
+    document_id: str | None
     source_file_name: str
     source_file_path: str
     source_file_type: Optional[str]

@@ -57,6 +57,7 @@ class Chunker:
         chunk_text = " ".join(current_chunk).strip()
         return Chunk(
             chunk_id=self._make_chunk_id(doc.file_hash, chunk_index),
+            document_id=None,
             source_file_name=doc.source_file_name,
             source_file_path=doc.source_file_path,
             source_file_type=doc.source_file_type,

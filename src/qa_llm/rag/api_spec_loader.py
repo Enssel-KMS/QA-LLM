@@ -56,6 +56,7 @@ def load_api_spec(file_path: str, session_id: UUID) -> Dict[str, Any]:
 
             chunks.append(Chunk(
                 chunk_id=chunk_id,
+                document_id=None,
                 source_file_name=path.name,
                 source_file_path=str(path.resolve()),
                 source_file_type=path.suffix.lstrip("."),
