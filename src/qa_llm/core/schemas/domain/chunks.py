@@ -5,6 +5,7 @@ from datetime import datetime
 
 class Chunk(BaseModel):
     chunk_id: str
+    document_id: Optional[str] = None
 
     source_file_name: str
     source_file_path: str

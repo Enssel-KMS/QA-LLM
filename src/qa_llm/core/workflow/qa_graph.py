@@ -108,6 +108,7 @@ def rag_node(state: QAState):
     )
 
     source_chunk_ids = []
+    filtered_docs = []
     if retrieved_docs:
         for item in retrieved_docs:
             raw_id = str(item["id"])
@@ -119,9 +120,10 @@ def rag_node(state: QAState):
             pk = chunk_pk_map.get((vs_session_id, logical_chunk_id))
             if pk:
                 source_chunk_ids.append(pk)
+                filtered_docs.append(item)
 
     return {
-        "retrieved_docs": retrieved_docs,
+        "retrieved_docs": filtered_docs,
         "source_chunk_ids": source_chunk_ids,
     }
 

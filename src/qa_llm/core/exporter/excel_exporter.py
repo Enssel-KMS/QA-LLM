@@ -49,7 +49,7 @@ class ExcelExporter:
             ws.append(row)
 
 
-        timestamp = datetime.now().strftime("%Y%m%d")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
         filename = f"testcases_{timestamp}.xlsx"
 
