@@ -97,6 +97,10 @@ class ApiSpecORM(Base):
     request_example: Mapped[str | None] = mapped_column(Text, nullable=True)
     expected_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    __table_args__ = (
+        UniqueConstraint("session_id", "endpoint", "method", name="uq_api_specs_session_endpoint_method"),
+    )
+
 
 class ScenarioORM(Base):
     __tablename__ = "scenarios"

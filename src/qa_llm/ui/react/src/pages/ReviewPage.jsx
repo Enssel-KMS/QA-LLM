@@ -23,6 +23,12 @@ function FieldLabel({ children }) {
   );
 }
 
+const PRIORITY_CONFIG = {
+  high:   { label: "High",   bg: "#fee2e2", color: "#dc2626" },
+  medium: { label: "Medium", bg: "#fef3c7", color: "#d97706" },
+  low:    { label: "Low",    bg: "#d1fae5", color: "#059669" },
+};
+
 const editTextareaStyle = {
   width: "100%", boxSizing: "border-box",
   fontSize: "12px", color: "#374151",
@@ -348,6 +354,7 @@ export default function ReviewPage() {
   const {
       testcases: storeTestcases,
       setTestcases: setStoreTestcases,
+      setReviewedTestcases,
       fetchTestcasesBySession,
       activeSessionId,
     } = useQaStore();
@@ -398,8 +405,14 @@ export default function ReviewPage() {
   }, [testcases]);
 
   const reqIds = useMemo(() => Object.keys(reqGroups), [reqGroups]);
-  const [selectedReq, setSelectedReq] = useState(() => reqIds[0] || null);
+  const [selectedReq, setSelectedReq] = useState(null);
   const [checkedReqs, setCheckedReqs] = useState(() => new Set());
+
+  useEffect(() => {
+    if (reqIds.length > 0 && (!selectedReq || !reqGroups[selectedReq])) {
+      setSelectedReq(reqIds[0]);
+    }
+  }, [reqIds]);
 
   const allReqsChecked = reqIds.length > 0 && checkedReqs.size === reqIds.length;
   const someReqsChecked = checkedReqs.size > 0 && !allReqsChecked;
@@ -419,7 +432,9 @@ export default function ReviewPage() {
 
   const handleComplete = () => {
     const selected = Array.from(checkedReqs).flatMap((reqId) => reqGroups[reqId] || []);
-    setStoreTestcases(selected);
+    const selectedIds = new Set(selected.map((tc) => tc.testcase_id));
+    setReviewedTestcases(selected);
+    setStoreTestcases(storeTestcases.filter((tc) => !selectedIds.has(tc.testcase_id)));
     navigate("/export");
   };
 

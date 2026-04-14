@@ -189,27 +189,14 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
 
 // ── 메인 ──────────────────────────────────────────────────
 export default function ExportPage() {
-  const { activeSessionId } = useQaStore();
+  const { reviewedTestcases } = useQaStore();
 
-  const [rawTc, setRawTc] = useState([]);
-
-  useEffect(() => {
-    async function fetchData() {
-      if (!activeSessionId) return;
-
-      const res = await fetch(`/api/testcases?session_id=${activeSessionId}`);
-      const data = await res.json();
-
-      setRawTc(data.testcases || []);
-    }
-
-    fetchData();
-  }, [activeSessionId]);
+  const rawTc = reviewedTestcases;
 
   const grouped = useMemo(() => {
     const map = {};
     rawTc.forEach((tc) => {
-      const reqId = tc.requirement_id || "REQ-UNKNOWN"; // 🔥 수정
+      const reqId = tc.requirement_id || "REQ-UNKNOWN";
       if (!map[reqId]) map[reqId] = [];
       map[reqId].push(tc);
     });

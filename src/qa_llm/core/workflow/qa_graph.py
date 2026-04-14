@@ -17,8 +17,56 @@ from qa_llm.rag.retriever import Retriever
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 
-from qa_llm.db.session import SessionLocal  
+from qa_llm.db.session import SessionLocal
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
+
+from qa_llm.db.models import ChunkORM, ApiSpecORM
+
+
+def attach_api_id_to_scenarios(scenarios, source_chunk_ids):
+    if not source_chunk_ids:
+        return scenarios
+
+    with SessionLocal() as db:
+
+        chunks = (
+            db.query(ChunkORM)
+            .filter(ChunkORM.id.in_(source_chunk_ids))
+            .all()
+        )
+
+        api_chunks = [
+            c for c in chunks
+            if c.heading and " " in c.heading
+        ]
+
+        if not api_chunks:
+            return scenarios
+
+        api_chunk = api_chunks[0]
+
+        try:
+            method, endpoint = api_chunk.heading.split(" ", 1)
+        except ValueError:
+            return scenarios
+
+        api_spec = (
+            db.query(ApiSpecORM)
+            .filter(
+                ApiSpecORM.session_id == api_chunk.session_id,
+                ApiSpecORM.method == method,
+                ApiSpecORM.endpoint == endpoint,
+            )
+            .first()
+        )
+
+        if not api_spec:
+            return scenarios
+
+        for scn in scenarios:
+            scn.api_id = api_spec.api_id
+
+    return scenarios
 
 
 # ==========================================================
@@ -150,6 +198,11 @@ def scenario_node(state: QAState):
             input_requirement,
             state["requirement_id"]
         )
+
+    scenarios = attach_api_id_to_scenarios(
+        scenarios,
+        state.get("source_chunk_ids", [])
+    )
 
     return {"scenarios": scenarios}
 

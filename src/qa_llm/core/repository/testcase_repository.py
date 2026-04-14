@@ -1,16 +1,98 @@
 from __future__ import annotations
 
+import re
 from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.schemas.domain.testcases import TestCase
-from qa_llm.db.models import TestCaseORM
+from qa_llm.db.models import ApiSpecORM, ChunkORM, TestCaseORM
 from qa_llm.db.repositories.requirement_repository import RequirementRepository
 from qa_llm.db.repositories.scenario_repository import ScenarioRepository
 from qa_llm.db.repositories.testcase_repository import TestCaseDBRepository
 from qa_llm.db.repositories.testcase_source_repository import TestCaseSourceRepository
 from qa_llm.db.repositories.testcase_validation_repository import TestCaseValidationRepository
 from qa_llm.db.session import SessionLocal
+
+_API_HEADING_RE = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(/\S+)$")
+
+
+def _resolve_api_id(
+    db: Session,
+    session_id: UUID,
+    source_chunk_ids: list[str],
+    scenarios: list[Scenario],
+) -> int | None:
+    """
+    API 명세를 시나리오에 연결할 api_id를 찾는다.
+
+    1단계: source_chunk_ids 중 API 헤딩 청크가 있으면 그 endpoint로 ApiSpec 조회
+    2단계: 세션의 모든 청크 중 API 헤딩 청크를 찾아 ApiSpec 조회
+    3단계: 세션에 ApiSpec이 단 하나면 그것을 사용
+    """
+    # ── 1단계: source_chunk_ids에서 찾기 ────────────────────
+    if source_chunk_ids:
+        try:
+            uuid_ids = [UUID(cid) for cid in source_chunk_ids]
+        except (ValueError, AttributeError):
+            uuid_ids = []
+
+        if uuid_ids:
+            for chunk in (
+                db.query(ChunkORM)
+                .filter(
+                    ChunkORM.id.in_(uuid_ids),
+                    ChunkORM.session_id == session_id,
+                    ChunkORM.heading.isnot(None),
+                )
+                .all()
+            ):
+                m = _API_HEADING_RE.match(chunk.heading or "")
+                if not m:
+                    continue
+                spec = (
+                    db.query(ApiSpecORM)
+                    .filter(
+                        ApiSpecORM.session_id == session_id,
+                        ApiSpecORM.method == m.group(1),
+                        ApiSpecORM.endpoint == m.group(2),
+                    )
+                    .first()
+                )
+                if spec:
+                    return spec.api_id
+
+    # ── 2단계: 세션 전체 청크 중 API 헤딩 찾기 ──────────────
+    for chunk in (
+        db.query(ChunkORM)
+        .filter(
+            ChunkORM.session_id == session_id,
+            ChunkORM.heading.isnot(None),
+        )
+        .all()
+    ):
+        m = _API_HEADING_RE.match(chunk.heading or "")
+        if not m:
+            continue
+        spec = (
+            db.query(ApiSpecORM)
+            .filter(
+                ApiSpecORM.session_id == session_id,
+                ApiSpecORM.method == m.group(1),
+                ApiSpecORM.endpoint == m.group(2),
+            )
+            .first()
+        )
+        if spec:
+            return spec.api_id
+
+    # ── 3단계: 세션에 ApiSpec 단 하나면 그대로 사용 ──────────
+    api_specs = db.query(ApiSpecORM).filter(ApiSpecORM.session_id == session_id).all()
+    if len(api_specs) == 1:
+        return api_specs[0].api_id
+
+    return None
 
 
 class TestCaseRepository:
@@ -43,6 +125,12 @@ class TestCaseRepository:
                 description=requirement_description,
                 title=None,
             )
+
+            # API 명세를 찾아 시나리오에 api_id 연결 (3단계 폴백)
+            api_id = _resolve_api_id(db, session_id, source_chunk_ids, scenarios)
+            if api_id is not None:
+                for scenario in scenarios:
+                    scenario.api_id = api_id
 
             scenario_repo.upsert_many(session_id=session_id, scenarios=scenarios)
             testcase_repo.upsert_many(session_id=session_id, testcases=testcases)

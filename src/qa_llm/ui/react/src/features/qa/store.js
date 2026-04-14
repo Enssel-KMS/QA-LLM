@@ -10,6 +10,7 @@ export const useQaStore = create((set, get) => ({
 
   scenarios: [],
   testcases: [],
+  reviewedTestcases: [],
   summary: "",
 
   status: "idle",
@@ -26,6 +27,7 @@ export const useQaStore = create((set, get) => ({
   setRequirement: (r) => set({ requirement: r }),
   setScenarios: (s) => set({ scenarios: s }),
   setTestcases: (t) => set({ testcases: t }),
+  setReviewedTestcases: (t) => set({ reviewedTestcases: t }),
   setSummary: (s) => set({ summary: s }),
   setStatus: (s) => set({ status: s }),
   setError: (e) => set({ error: e }),
@@ -35,10 +37,11 @@ export const useQaStore = create((set, get) => ({
   addSession: (session) =>
     set((state) => ({
       sessions: [session, ...state.sessions],
-      activeSessionId: session.session_id, 
+      activeSessionId: session.session_id,
+      reviewedTestcases: [],
     })),
 
-  setActiveSession: (id) => set({ activeSessionId: id }),
+  setActiveSession: (id) => set({ activeSessionId: id, reviewedTestcases: [] }),
 
   updateActiveSession: (data) =>
     set((state) => ({
@@ -87,6 +90,7 @@ export const useQaStore = create((set, get) => ({
     set({
       scenarios: [],
       testcases: [],
+      reviewedTestcases: [],
       summary: "",
       status: "idle",
       error: null,
