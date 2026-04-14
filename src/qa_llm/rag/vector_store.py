@@ -211,6 +211,7 @@ class VectorStore:
 
     def _build_metadata(self, chunk: Chunk) -> dict:
         return {
+            "document_id": chunk.document_id or "",
             "source_file_name": chunk.source_file_name,
             "source_file_path": chunk.source_file_path,
             "source_file_type": chunk.source_file_type or "",
