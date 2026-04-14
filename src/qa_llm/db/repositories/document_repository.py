@@ -24,15 +24,29 @@ class DocumentRepository:
     ) -> DocumentORM:
         normalized_path = str(Path(file_path))
 
-        row = (
-            self.db.query(DocumentORM)
-            .filter(
-                DocumentORM.session_id == session_id,
-                DocumentORM.file_path == normalized_path,
-                DocumentORM.is_deleted.is_(False),
+        row = None
+        if file_hash:
+            row = (
+                self.db.query(DocumentORM)
+                .filter(
+                    DocumentORM.session_id == session_id,
+                    DocumentORM.file_hash == file_hash,
+                    DocumentORM.is_deleted.is_(False),
+                )
+                .order_by(DocumentORM.created_at.desc())
+                .first()
             )
-            .first()
-        )
+
+        if row is None:
+            row = (
+                self.db.query(DocumentORM)
+                .filter(
+                    DocumentORM.session_id == session_id,
+                    DocumentORM.file_path == normalized_path,
+                    DocumentORM.is_deleted.is_(False),
+                )
+                .first()
+            )
 
         if row is None:
             row = DocumentORM(
