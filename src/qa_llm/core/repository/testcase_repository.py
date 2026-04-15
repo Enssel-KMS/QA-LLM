@@ -28,64 +28,73 @@ def _resolve_api_id(
     API 명세를 시나리오에 연결할 api_id를 찾는다.
 
     1단계: source_chunk_ids 중 API 헤딩 청크가 있으면 그 endpoint로 ApiSpec 조회
-    2단계: 세션의 모든 청크 중 API 헤딩 청크를 찾아 ApiSpec 조회
+    2단계: source chunk와 같은 문서 내 API 헤딩 청크로 ApiSpec 조회
     3단계: 세션에 ApiSpec이 단 하나면 그것을 사용
     """
-    # ── 1단계: source_chunk_ids에서 찾기 ────────────────────
+    uuid_ids: list[UUID] = []
     if source_chunk_ids:
         try:
             uuid_ids = [UUID(cid) for cid in source_chunk_ids]
         except (ValueError, AttributeError):
             uuid_ids = []
 
-        if uuid_ids:
-            for chunk in (
-                db.query(ChunkORM)
-                .filter(
-                    ChunkORM.id.in_(uuid_ids),
-                    ChunkORM.session_id == session_id,
-                    ChunkORM.heading.isnot(None),
-                )
-                .all()
-            ):
-                m = _API_HEADING_RE.match(chunk.heading or "")
-                if not m:
-                    continue
-                spec = (
-                    db.query(ApiSpecORM)
-                    .filter(
-                        ApiSpecORM.session_id == session_id,
-                        ApiSpecORM.method == m.group(1),
-                        ApiSpecORM.endpoint == m.group(2),
-                    )
-                    .first()
-                )
-                if spec:
-                    return spec.api_id
-
-    # ── 2단계: 세션 전체 청크 중 API 헤딩 찾기 ──────────────
-    for chunk in (
-        db.query(ChunkORM)
-        .filter(
-            ChunkORM.session_id == session_id,
-            ChunkORM.heading.isnot(None),
-        )
-        .all()
-    ):
-        m = _API_HEADING_RE.match(chunk.heading or "")
-        if not m:
-            continue
-        spec = (
-            db.query(ApiSpecORM)
+    # ── 1단계: source_chunk_ids에서 찾기 ────────────────────
+    if uuid_ids:
+        for chunk in (
+            db.query(ChunkORM)
             .filter(
-                ApiSpecORM.session_id == session_id,
-                ApiSpecORM.method == m.group(1),
-                ApiSpecORM.endpoint == m.group(2),
+                ChunkORM.id.in_(uuid_ids),
+                ChunkORM.session_id == session_id,
+                ChunkORM.heading.isnot(None),
             )
-            .first()
-        )
-        if spec:
-            return spec.api_id
+            .all()
+        ):
+            m = _API_HEADING_RE.match(chunk.heading or "")
+            if not m:
+                continue
+            spec = (
+                db.query(ApiSpecORM)
+                .filter(
+                    ApiSpecORM.session_id == session_id,
+                    ApiSpecORM.method == m.group(1),
+                    ApiSpecORM.endpoint == m.group(2),
+                )
+                .first()
+            )
+            if spec:
+                return spec.api_id
+
+    # ── 2단계: source chunk와 같은 문서 내 API 헤딩 찾기 ─────
+    if uuid_ids:
+        doc_ids = {
+            row.document_id
+            for row in db.query(ChunkORM.document_id)
+            .filter(ChunkORM.id.in_(uuid_ids), ChunkORM.session_id == session_id)
+            .all()
+        }
+        for chunk in (
+            db.query(ChunkORM)
+            .filter(
+                ChunkORM.document_id.in_(doc_ids),
+                ChunkORM.session_id == session_id,
+                ChunkORM.heading.isnot(None),
+            )
+            .all()
+        ):
+            m = _API_HEADING_RE.match(chunk.heading or "")
+            if not m:
+                continue
+            spec = (
+                db.query(ApiSpecORM)
+                .filter(
+                    ApiSpecORM.session_id == session_id,
+                    ApiSpecORM.method == m.group(1),
+                    ApiSpecORM.endpoint == m.group(2),
+                )
+                .first()
+            )
+            if spec:
+                return spec.api_id
 
     # ── 3단계: 세션에 ApiSpec 단 하나면 그대로 사용 ──────────
     api_specs = db.query(ApiSpecORM).filter(ApiSpecORM.session_id == session_id).all()
