@@ -22,14 +22,13 @@ def _resolve_api_id(
     db: Session,
     session_id: UUID,
     source_chunk_ids: list[str],
-    scenarios: list[Scenario],
 ) -> int | None:
     """
     API 명세를 시나리오에 연결할 api_id를 찾는다.
 
     1단계: source_chunk_ids 중 API 헤딩 청크가 있으면 그 endpoint로 ApiSpec 조회
     2단계: source chunk와 같은 문서 내 API 헤딩 청크로 ApiSpec 조회
-    3단계: 세션에 ApiSpec이 단 하나면 그것을 사용
+    불명확하면 연결하지 않고 None 반환
     """
     uuid_ids: list[UUID] = []
     if source_chunk_ids:
@@ -96,11 +95,6 @@ def _resolve_api_id(
             if spec:
                 return spec.api_id
 
-    # ── 3단계: 세션에 ApiSpec 단 하나면 그대로 사용 ──────────
-    api_specs = db.query(ApiSpecORM).filter(ApiSpecORM.session_id == session_id).all()
-    if len(api_specs) == 1:
-        return api_specs[0].api_id
-
     return None
 
 
@@ -135,8 +129,8 @@ class TestCaseRepository:
                 title=None,
             )
 
-            # API 명세를 찾아 시나리오에 api_id 연결 (3단계 폴백)
-            api_id = _resolve_api_id(db, session_id, source_chunk_ids, scenarios)
+            # API 명세를 찾을 수 있을 때만 시나리오에 api_id 연결
+            api_id = _resolve_api_id(db, session_id, source_chunk_ids)
             if api_id is not None:
                 for scenario in scenarios:
                     scenario.api_id = api_id
