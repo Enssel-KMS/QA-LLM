@@ -65,7 +65,7 @@ def update_document_ai_enabled(
     if row is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    # AI 비활성화 시 vector store에서도 즉시 제외(삭제)하여 정합성 유지
+    #
     if req.ai_enabled is False:
         try:
             VectorStore().delete_by_source_file_path(
@@ -76,7 +76,8 @@ def update_document_ai_enabled(
             db.rollback()
             raise HTTPException(status_code=500, detail=f"Vector sync failed: {exc}")
     else:
-        # 재임베딩 시작 상태 표시
+
+
         DocumentRepository(db).update_status(
             session_id=req.session_id,
             document_id=document_id,
@@ -84,7 +85,7 @@ def update_document_ai_enabled(
         )
         db.commit()
 
-        # AI 활성화 시 DB chunk를 재임베딩하여 vector store로 복구
+
         chunk_rows = (
             db.query(ChunkORM)
             .filter(
@@ -116,7 +117,8 @@ def update_document_ai_enabled(
                 vectors = [r["embedding"] for r in embedding_results]
                 VectorStore().add(chunks, vectors, session_id=str(req.session_id))
             except Exception as exc:
-                # 실패 시 상태/토글 값 원복
+ 
+ 
                 row = DocumentRepository(db).set_ai_enabled(
                     session_id=req.session_id,
                     document_id=document_id,
