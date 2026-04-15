@@ -225,19 +225,34 @@ class ReviewUpdateRequest(BaseModel):
 def update_review_status(payload: ReviewUpdateRequest, db: Session = Depends(get_db)):
     ensure_session_exists(db, payload.session_id)
 
-    for tc_id in payload.testcase_ids:
-        row = (
-            db.query(TestCaseORM)
-            .filter(
-                TestCaseORM.session_id == payload.session_id,
-                TestCaseORM.testcase_id == tc_id
-            )
-            .first()
+    requested_ids: list[str] = list(dict.fromkeys(payload.testcase_ids))
+    if not requested_ids:
+        raise HTTPException(status_code=400, detail="testcase_ids must not be empty")
+
+    rows = (
+        db.query(TestCaseORM)
+        .filter(
+            TestCaseORM.session_id == payload.session_id,
+            TestCaseORM.testcase_id.in_(requested_ids),
+        )
+        .all()
+    )
+    found_ids = {row.testcase_id for row in rows}
+    missing_ids = [tc_id for tc_id in requested_ids if tc_id not in found_ids]
+    if missing_ids:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Some requested testcase_ids do not exist in current session",
+                "missing_ids": missing_ids,
+                "requested_count": len(requested_ids),
+                "found_count": len(rows),
+            },
         )
 
-        if row:
-            row.review_status = "approved"
+    for row in rows:
+        row.review_status = "approved"
 
     db.commit()
 
-    return {"message": "updated"}
+    return {"message": "updated", "updated_count": len(rows)}
