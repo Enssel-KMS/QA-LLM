@@ -23,6 +23,9 @@ export const useQaStore = create((set, get) => ({
   // 세션별 GeneratePage 대화 상태 저장 (탭 전환 시 복원용)
   conversationBySession: {},
 
+  // 세션별 문서 목록 (탭 전환 시 깜빡임 방지)
+  documentsBySession: {},
+
   setProfile: (p) => set({ profile: p, activeSessionId: null, sessions: [] }),
   setRequirement: (r) => set({ requirement: r }),
   setScenarios: (s) => set({ scenarios: s }),
@@ -63,6 +66,14 @@ export const useQaStore = create((set, get) => ({
           : state.activeSessionId,
     })),
 
+
+  setDocumentsForSession: (sessionId, docs) =>
+    set((state) => ({
+      documentsBySession: {
+        ...state.documentsBySession,
+        [sessionId]: docs,
+      },
+    })),
 
   saveConversation: (sessionId, data) =>
     set((state) => ({
