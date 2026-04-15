@@ -189,8 +189,23 @@ export async function uploadTextContext(sessionId, text) {
   return data;
 }
 
-export async function fetchTestcases(sessionId) {
-  return request(`/api/testcases?session_id=${sessionId}`, {
+export async function updateReviewStatus(sessionId, testcaseIds) {
+  return request("/api/testcases/review", {
+    method: "PATCH",
+    body: JSON.stringify({ session_id: sessionId, testcase_ids: testcaseIds }),
+  });
+}
+
+export async function fetchTestcases(sessionId, reviewStatus) {
+  const params = new URLSearchParams({
+    session_id: sessionId,
+  });
+
+  if (reviewStatus) {
+    params.append("review_status", reviewStatus);
+  }
+
+  return request(`/api/testcases?${params.toString()}`, {
     method: "GET",
   });
 }

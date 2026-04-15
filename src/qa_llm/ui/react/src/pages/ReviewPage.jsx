@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
+import { updateReviewStatus } from "../features/qa/api";
 
 
 
@@ -430,9 +431,16 @@ export default function ReviewPage() {
     setCheckedReqs(allReqsChecked ? new Set() : new Set(reqIds));
   };
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     const selected = Array.from(checkedReqs).flatMap((reqId) => reqGroups[reqId] || []);
     const selectedIds = new Set(selected.map((tc) => tc.testcase_id));
+
+    try {
+      await updateReviewStatus(activeSessionId, Array.from(selectedIds));
+    } catch (err) {
+      console.error("검토 상태 저장 실패:", err);
+    }
+
     setReviewedTestcases(selected);
     setStoreTestcases(storeTestcases.filter((tc) => !selectedIds.has(tc.testcase_id)));
     navigate("/export");

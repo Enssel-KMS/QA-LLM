@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from qa_llm.api.deps import ensure_session_exists
 from qa_llm.db.models import ChunkORM, ScenarioORM, TestCaseORM, TestCaseSourceORM, TestCaseValidationORM, ApiSpecORM
 from qa_llm.db.session import get_db
+from pydantic import BaseModel
+from typing import List
 
 
 router = APIRouter(tags=["testcases"])
@@ -184,10 +186,10 @@ def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Sessio
     }
 
 @router.get("/testcases")
-def list_testcases(session_id: UUID, db: Session = Depends(get_db)) -> dict:
+def list_testcases(session_id: UUID, review_status: str | None = None, db: Session = Depends(get_db)) -> dict:
     ensure_session_exists(db, session_id)
 
-    rows = (
+    query = (  
         db.query(TestCaseORM, ScenarioORM, ApiSpecORM)
         .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)
         .outerjoin(ApiSpecORM, ApiSpecORM.api_id == ScenarioORM.api_id)
@@ -195,9 +197,12 @@ def list_testcases(session_id: UUID, db: Session = Depends(get_db)) -> dict:
             TestCaseORM.session_id == session_id,
             ScenarioORM.session_id == session_id,
         )
-        .order_by(TestCaseORM.created_at.desc())
-        .all()
     )
+
+    if review_status is not None:
+        query = query.filter(TestCaseORM.review_status == review_status)
+
+    rows = query.order_by(TestCaseORM.created_at.desc()).all()  
 
     return {
         "session_id": str(session_id),
@@ -211,3 +216,28 @@ def list_testcases(session_id: UUID, db: Session = Depends(get_db)) -> dict:
             for row in rows
         ],
     }
+
+class ReviewUpdateRequest(BaseModel):
+    session_id: UUID
+    testcase_ids: List[str]
+
+@router.patch("/testcases/review")
+def update_review_status(payload: ReviewUpdateRequest, db: Session = Depends(get_db)):
+    ensure_session_exists(db, payload.session_id)
+
+    for tc_id in payload.testcase_ids:
+        row = (
+            db.query(TestCaseORM)
+            .filter(
+                TestCaseORM.session_id == payload.session_id,
+                TestCaseORM.testcase_id == tc_id
+            )
+            .first()
+        )
+
+        if row:
+            row.review_status = "approved"
+
+    db.commit()
+
+    return {"message": "updated"}

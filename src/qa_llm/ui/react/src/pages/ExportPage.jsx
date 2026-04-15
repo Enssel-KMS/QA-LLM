@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect} from "react";
 import * as XLSX from "xlsx";
 import { useQaStore } from "../features/qa/store";
-
+import { fetchTestcases } from "../features/qa/api";
 
 
 const METHOD_COLORS = {
@@ -189,9 +189,29 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
 
 // ── 메인 ──────────────────────────────────────────────────
 export default function ExportPage() {
-  const { reviewedTestcases } = useQaStore();
 
-  const rawTc = reviewedTestcases;
+  const { activeSessionId } = useQaStore(); 
+
+  const [rawTc, setRawTc] = useState([]); 
+
+  useEffect(() => {
+    async function loadTestcases() {
+      if (!activeSessionId) {
+        setRawTc([]);
+        return;
+      }
+
+      try {
+        const res = await fetchTestcases(activeSessionId, "approved");
+        setRawTc(res.testcases || []);
+      } catch (err) {
+        console.error("테스트케이스 조회 실패:", err);
+        setRawTc([]);
+      }
+    }
+
+    loadTestcases();
+  }, [activeSessionId]);
 
   const grouped = useMemo(() => {
     const map = {};
