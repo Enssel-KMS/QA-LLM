@@ -137,8 +137,26 @@ export default function RagManagePage() {
     const doc = documents.find((d) => d.id === id);
     if (!doc) return;
 
-    await setDocumentAiEnabled(id, activeSessionId, !doc.aiEnabled);
-    await refreshDocuments();
+    const prevDocs = documents;
+    const newAiEnabled = !doc.aiEnabled;
+
+    // 즉시 UI 반영 (ON→OFF: 토글만, OFF→ON: 토글 + 처리 중 표시)
+    setDocumentsForSession(
+      activeSessionId,
+      documents.map((d) =>
+        d.id === id
+          ? { ...d, aiEnabled: newAiEnabled, ...(newAiEnabled ? { status: 'processing' } : {}) }
+          : d
+      )
+    );
+
+    try {
+      await setDocumentAiEnabled(id, activeSessionId, newAiEnabled);
+      await refreshDocuments();
+    } catch (err) {
+      // 실패 시 원복
+      setDocumentsForSession(activeSessionId, prevDocs);
+    }
   };
 
   const deleteDocument = async (id) => {
