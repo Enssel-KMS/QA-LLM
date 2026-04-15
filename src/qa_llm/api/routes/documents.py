@@ -13,6 +13,8 @@ from qa_llm.db.session import get_db
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.schemas import Chunk
 from qa_llm.rag.vector_store import VectorStore
+from qa_llm.db.repositories.chunk_repository import ChunkRepository
+
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -156,6 +158,11 @@ def delete_document(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    
+    ChunkRepository(db).delete_by_document_id(
+        session_id=session_id,
+        document_id=document_id,
+    )
 
     # 문서 soft delete와 함께 vector store에서도 삭제
     try:

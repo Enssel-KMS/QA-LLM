@@ -36,6 +36,7 @@ export default function RagManagePage() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null); // { id, name }
   const fileInputRef = useRef(null);
 
   const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'json', 'yaml'];
@@ -141,9 +142,14 @@ export default function RagManagePage() {
   };
 
   const deleteDocument = async (id) => {
-    // 즉시 목록에서 제거 후 서버 요청
+    const prev = documents;
     setDocumentsForSession(activeSessionId, documents.filter((d) => d.id !== id));
-    await deleteDocApi(id, activeSessionId);
+    setDeleteTarget(null);
+    try {
+      await deleteDocApi(id, activeSessionId);
+    } catch (err) {
+      setDocumentsForSession(activeSessionId, prev);
+    }
   };
 
   return (
@@ -239,7 +245,7 @@ export default function RagManagePage() {
                     </div>
                     <button
                       style={{ ...styles.deleteBtn, opacity: doc._optimistic ? 0.4 : 1 }}
-                      onClick={() => !doc._optimistic && deleteDocument(doc.id)}
+                      onClick={() => !doc._optimistic && setDeleteTarget({ id: doc.id, name: doc.name })}
                       disabled={!!doc._optimistic}
                     >
                       삭제
@@ -279,7 +285,7 @@ export default function RagManagePage() {
                     <td style={{ ...styles.td, textAlign: 'center' }}>
                       <button
                         style={{ ...styles.deleteBtn, opacity: doc._optimistic ? 0.4 : 1 }}
-                        onClick={() => !doc._optimistic && deleteDocument(doc.id)}
+                        onClick={() => !doc._optimistic && setDeleteTarget({ id: doc.id, name: doc.name })}
                         disabled={!!doc._optimistic}
                       >
                         삭제
@@ -292,6 +298,29 @@ export default function RagManagePage() {
           </table>
         )}
       </div>
+
+      {deleteTarget && (
+        <div style={styles.modalOverlay} onClick={() => setDeleteTarget(null)}>
+          <div style={styles.modalBox} onClick={(e) => e.stopPropagation()}>
+            <div style={{ ...styles.modalIconWrap, background: '#fef2f2' }}>
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth="2" strokeLinecap="round">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+            </div>
+            <p style={styles.modalTitle}>문서 삭제</p>
+            <p style={styles.modalMessage}>아래 문서를 삭제하시겠습니까?</p>
+            <p style={styles.deleteTargetName}>{deleteTarget.name}</p>
+            <p style={{ fontSize: 12, color: '#9ca3af', margin: '0 0 24px' }}>삭제 후 복구할 수 없습니다.</p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button style={styles.cancelBtn} onClick={() => setDeleteTarget(null)}>취소</button>
+              <button style={styles.confirmDeleteBtn} onClick={() => deleteDocument(deleteTarget.id)}>삭제</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showErrorModal && (
         <div style={styles.modalOverlay} onClick={() => setShowErrorModal(false)}>
@@ -510,6 +539,38 @@ const styles = {
     background: '#fff',
     boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
     display: 'block',
+  },
+  deleteTargetName: {
+    fontSize: 14,
+    fontWeight: 600,
+    color: '#111827',
+    background: '#f3f4f6',
+    borderRadius: 8,
+    padding: '8px 14px',
+    margin: '0 0 10px',
+    wordBreak: 'break-all',
+  },
+  cancelBtn: {
+    flex: 1,
+    background: '#f3f4f6',
+    color: '#374151',
+    border: 'none',
+    borderRadius: 8,
+    padding: '10px 0',
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  confirmDeleteBtn: {
+    flex: 1,
+    background: '#ef4444',
+    color: '#fff',
+    border: 'none',
+    borderRadius: 8,
+    padding: '10px 0',
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: 'pointer',
   },
   deleteBtn: {
     background: '#ef4444',
