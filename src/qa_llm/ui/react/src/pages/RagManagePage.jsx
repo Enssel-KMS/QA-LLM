@@ -204,7 +204,7 @@ export default function RagManagePage() {
         >
           {uploading ? '업로드 중...' : '파일 선택'}
         </button>
-        <p style={styles.supportText}>지원 형식: PDF, DOCX, XLSX, YAML, JSON (최대 10MB)</p>
+        <p style={styles.supportText}>지원 형식: PDF, DOCX, XLSX, YAML, JSON </p>
       </div>
 
       {/* Stats */}
