@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect} from "react";
 import * as XLSX from "xlsx";
 import { useQaStore } from "../features/qa/store";
-
+import { fetchTestcases } from "../features/qa/api";
 
 
 const METHOD_COLORS = {
@@ -189,27 +189,34 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
 
 // ── 메인 ──────────────────────────────────────────────────
 export default function ExportPage() {
-  const { activeSessionId } = useQaStore();
 
-  const [rawTc, setRawTc] = useState([]);
+  const { activeSessionId } = useQaStore(); 
+
+  const [rawTc, setRawTc] = useState([]); 
 
   useEffect(() => {
-    async function fetchData() {
-      if (!activeSessionId) return;
+    async function loadTestcases() {
+      if (!activeSessionId) {
+        setRawTc([]);
+        return;
+      }
 
-      const res = await fetch(`/api/testcases?session_id=${activeSessionId}`);
-      const data = await res.json();
-
-      setRawTc(data.testcases || []);
+      try {
+        const res = await fetchTestcases(activeSessionId, "approved");
+        setRawTc(res.testcases || []);
+      } catch (err) {
+        console.error("테스트케이스 조회 실패:", err);
+        setRawTc([]);
+      }
     }
 
-    fetchData();
+    loadTestcases();
   }, [activeSessionId]);
 
   const grouped = useMemo(() => {
     const map = {};
     rawTc.forEach((tc) => {
-      const reqId = tc.requirement_id || "REQ-UNKNOWN"; // 🔥 수정
+      const reqId = tc.requirement_id || "REQ-UNKNOWN";
       if (!map[reqId]) map[reqId] = [];
       map[reqId].push(tc);
     });

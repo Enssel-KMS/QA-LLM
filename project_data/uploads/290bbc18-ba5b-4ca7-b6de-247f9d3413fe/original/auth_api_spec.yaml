@@ -1,0 +1,64 @@
+openapi: 3.0.0
+info:
+  title: Auth API - Login Security Policy
+  version: 1.0.0
+  description: 사용자 로그인 실패 3회 시 계정 잠금 정책을 포함한 인증 API
+
+paths:
+  /api/auth/login:
+    post:
+      summary: 사용자 로그인
+      description: 사용자가 로그인 시 잘못된 비밀번호를 3회 연속 입력하면 계정이 잠긴다.
+      parameters:
+        - name: X-Request-ID
+          in: header
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              username: user1
+              password: wrong_password
+
+      responses:
+        "200":
+          description: 로그인 성공
+          content:
+            application/json:
+              example:
+                message: Login successful
+                token: jwt-token
+
+        "401":
+          description: 비밀번호 오류
+          content:
+            application/json:
+              example:
+                error: Invalid credentials
+                fail_count: 2
+
+        "423":
+          description: 계정 잠김
+          content:
+            application/json:
+              example:
+                error: Account locked due to multiple failed attempts
+
+x-testcase-schema:
+  fields:
+    - Requirement ID
+    - TestCase ID
+    - Title
+    - Feature
+    - Scenario
+    - API Endpoint
+    - Method
+    - Request Headers
+    - Input Data
+    - Expected Status
+    - Test Steps
+    - Expected Result

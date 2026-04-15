@@ -17,8 +17,11 @@ from qa_llm.rag.retriever import Retriever
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 
-from qa_llm.db.session import SessionLocal  
+from qa_llm.db.session import SessionLocal
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
+
+from qa_llm.db.models import ChunkORM
+
 
 
 # ==========================================================

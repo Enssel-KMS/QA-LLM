@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from qa_llm.api.deps import ensure_session_exists
-from qa_llm.db.models import ChunkORM, ScenarioORM, TestCaseORM, TestCaseSourceORM, TestCaseValidationORM
+from qa_llm.db.models import ChunkORM, ScenarioORM, TestCaseORM, TestCaseSourceORM, TestCaseValidationORM, ApiSpecORM
 from qa_llm.db.session import get_db
+from pydantic import BaseModel
+from typing import List
 
 
 router = APIRouter(tags=["testcases"])
@@ -20,7 +22,7 @@ def _to_float(value):
     return value
 
 
-def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None) -> dict:
+def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None, api_spec: ApiSpecORM | None = None) -> dict:
     return {
         "testcase_id": tc.testcase_id,
         "requirement_id": requirement_id,
@@ -35,31 +37,32 @@ def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None) -> dict:
         "review_status": tc.review_status,
         "created_at": tc.created_at,
         "updated_at": tc.updated_at,
+        "api_endpoint": api_spec.endpoint if api_spec else None,
+        "method": api_spec.method if api_spec else None,
+        "request_headers": api_spec.headers if api_spec else None,
     }
 
 
 @router.get("/testcases/{testcase_id}")
 def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depends(get_db)) -> dict:
     ensure_session_exists(db, session_id)
-    tc = (
-        db.query(TestCaseORM)
+
+    row = (
+        db.query(TestCaseORM, ScenarioORM, ApiSpecORM)
+        .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)
+        .outerjoin(ApiSpecORM, ApiSpecORM.api_id == ScenarioORM.api_id)
         .filter(
             TestCaseORM.session_id == session_id,
             TestCaseORM.testcase_id == testcase_id,
+            ScenarioORM.session_id == session_id,
         )
         .first()
     )
-    if tc is None:
+
+    if row is None:
         raise HTTPException(status_code=404, detail="Testcase not found")
 
-    scenario = (
-        db.query(ScenarioORM)
-        .filter(
-            ScenarioORM.session_id == session_id,
-            ScenarioORM.scenario_id == tc.scenario_id,
-        )
-        .first()
-    )
+    tc, scenario, api_spec = row
     requirement_id = scenario.requirement_id if scenario else None
 
     validation = (
@@ -125,7 +128,7 @@ def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depend
 
     return {
         "session_id": str(session_id),
-        "testcase": _serialize_testcase(tc, requirement_id),
+        "testcase": _serialize_testcase(tc, requirement_id, api_spec),
         "validation": validation_data,
         "sources": sources,
     }
@@ -135,8 +138,9 @@ def get_testcase_detail(testcase_id: str, session_id: UUID, db: Session = Depend
 def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Session = Depends(get_db)) -> dict:
     ensure_session_exists(db, session_id)
     rows = (
-        db.query(TestCaseORM)
+        db.query(TestCaseORM, ScenarioORM, ApiSpecORM)
         .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)
+        .outerjoin(ApiSpecORM, ApiSpecORM.api_id == ScenarioORM.api_id)
         .filter(
             TestCaseORM.session_id == session_id,
             ScenarioORM.session_id == session_id,
@@ -146,7 +150,7 @@ def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Sessio
         .all()
     )
 
-    testcase_ids = [row.testcase_id for row in rows]
+    testcase_ids = [row[0].testcase_id for row in rows]
 
     validations = (
         db.query(TestCaseValidationORM)
@@ -166,14 +170,14 @@ def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Sessio
         "count": len(rows),
         "testcases": [
             {
-                **_serialize_testcase(row, requirement_id),
+                **_serialize_testcase(row[0], row[1].requirement_id, row[2]),
                 "validation": (
                     {
-                        "validation_id": validation_map[row.testcase_id].validation_id,
-                        "score": _to_float(validation_map[row.testcase_id].score),
-                        "decision": validation_map[row.testcase_id].decision,
+                        "validation_id": validation_map[row[0].testcase_id].validation_id,
+                        "score": _to_float(validation_map[row[0].testcase_id].score),
+                        "decision": validation_map[row[0].testcase_id].decision,
                     }
-                    if row.testcase_id in validation_map
+                    if row[0].testcase_id in validation_map
                     else None
                 ),
             }
@@ -182,28 +186,58 @@ def list_requirement_testcases(requirement_id: str, session_id: UUID, db: Sessio
     }
 
 @router.get("/testcases")
-def list_testcases(session_id: UUID, db: Session = Depends(get_db)) -> dict:
+def list_testcases(session_id: UUID, review_status: str | None = None, db: Session = Depends(get_db)) -> dict:
     ensure_session_exists(db, session_id)
 
-    rows = (
-        db.query(TestCaseORM, ScenarioORM)  
-        .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)  
+    query = (  
+        db.query(TestCaseORM, ScenarioORM, ApiSpecORM)
+        .join(ScenarioORM, ScenarioORM.scenario_id == TestCaseORM.scenario_id)
+        .outerjoin(ApiSpecORM, ApiSpecORM.api_id == ScenarioORM.api_id)
         .filter(
             TestCaseORM.session_id == session_id,
-            ScenarioORM.session_id == session_id,  
+            ScenarioORM.session_id == session_id,
         )
-        .order_by(TestCaseORM.created_at.desc())
-        .all()
     )
+
+    if review_status is not None:
+        query = query.filter(TestCaseORM.review_status == review_status)
+
+    rows = query.order_by(TestCaseORM.created_at.desc()).all()  
 
     return {
         "session_id": str(session_id),
         "count": len(rows),
         "testcases": [
             _serialize_testcase(
-                tc=row[0], 
-                requirement_id=row[1].requirement_id  
+                tc=row[0],
+                requirement_id=row[1].requirement_id,
+                api_spec=row[2],
             )
             for row in rows
         ],
     }
+
+class ReviewUpdateRequest(BaseModel):
+    session_id: UUID
+    testcase_ids: List[str]
+
+@router.patch("/testcases/review")
+def update_review_status(payload: ReviewUpdateRequest, db: Session = Depends(get_db)):
+    ensure_session_exists(db, payload.session_id)
+
+    for tc_id in payload.testcase_ids:
+        row = (
+            db.query(TestCaseORM)
+            .filter(
+                TestCaseORM.session_id == payload.session_id,
+                TestCaseORM.testcase_id == tc_id
+            )
+            .first()
+        )
+
+        if row:
+            row.review_status = "approved"
+
+    db.commit()
+
+    return {"message": "updated"}

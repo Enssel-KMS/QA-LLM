@@ -64,6 +64,7 @@ class DocumentRepository:
             return row
 
         row.file_name = file_name
+        row.file_path = normalized_path
         row.file_type = file_type
         row.file_hash = file_hash
         row.upload_status = upload_status

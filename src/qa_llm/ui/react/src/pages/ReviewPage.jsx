@@ -1,94 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
+import { updateReviewStatus } from "../features/qa/api";
 
-// ── 샘플 데이터 (스토어가 비어있을 때) ────────────────────
-const SAMPLE_TESTCASES = [
-  {
-    testcase_id: "TC-001",
-    req_id: "REQ-001",
-    priority: "HIGH",
-    title: "OAuth 2.0 인증 흐름 검증",
-    description: "OAuth 2.0 인증 코드 흐름을 통한 사용자 인증 성공 여부를 테스트합니다.",
-    preconditions: "시스템에 사용자 계정이 존재하고, OAuth 제공자가 설정되어 있어야 합니다.",
-    test_steps: [
-      "로그인 페이지로 이동합니다.",
-      "'OAuth로 로그인' 버튼을 클릭합니다.",
-      "OAuth 제공자 페이지에서 유효한 자격증명을 입력합니다.",
-      "권한 요청이 나타나면 허가합니다.",
-      "애플리케이션으로 리디렉션되는지 확인합니다.",
-    ],
-    expected_result: "사용자가 성공적으로 인증되고 유효한 액세스 토큰과 함께 대시보드로 리디렉션됩니다.",
-  },
-  {
-    testcase_id: "TC-002",
-    req_id: "REQ-001",
-    priority: "HIGH",
-    title: "60분 후 토큰 만료 검증",
-    description: "비활동 상태로 60분 경과 시 인증 토큰이 만료되는지 테스트합니다.",
-    preconditions: "사용자가 유효한 토큰으로 인증된 상태이어야 합니다.",
-    test_steps: [
-      "인증 후 액세스 토큰을 획득합니다.",
-      "토큰 발급 시각을 기록합니다.",
-      "60분 동안 활동 없이 대기합니다.",
-      "보호된 리소스에 접근을 시도합니다.",
-    ],
-    expected_result: "토큰이 만료되어 사용자가 재인증 페이지로 리디렉션됩니다.",
-  },
-  {
-    testcase_id: "TC-003",
-    req_id: "REQ-002",
-    priority: "MEDIUM",
-    title: "잘못된 자격증명 오류 처리",
-    description: "잘못된 사용자명 또는 비밀번호 입력 시 적절한 오류 메시지를 표시하는지 확인합니다.",
-    preconditions: "로그인 페이지에 접근 가능한 상태이어야 합니다.",
-    test_steps: [
-      "로그인 페이지로 이동합니다.",
-      "잘못된 사용자명을 입력합니다.",
-      "잘못된 비밀번호를 입력합니다.",
-      "로그인 버튼을 클릭합니다.",
-      "화면에 표시되는 메시지를 확인합니다.",
-    ],
-    expected_result: "인증 실패 오류 메시지가 표시되고, 보안상의 이유로 구체적인 실패 원인은 노출되지 않습니다.",
-  },
-  {
-    testcase_id: "TC-004",
-    req_id: "REQ-002",
-    priority: "LOW",
-    title: "비밀번호 재설정 이메일 발송",
-    description: "비밀번호 분실 시 이메일로 재설정 링크가 정상 발송되는지 확인합니다.",
-    preconditions: "등록된 이메일 계정이 존재해야 합니다.",
-    test_steps: [
-      "로그인 페이지에서 '비밀번호 찾기'를 클릭합니다.",
-      "등록된 이메일 주소를 입력합니다.",
-      "전송 버튼을 클릭합니다.",
-      "이메일 수신함을 확인합니다.",
-    ],
-    expected_result: "비밀번호 재설정 링크가 포함된 이메일이 5분 이내에 도착합니다.",
-  },
-  {
-    testcase_id: "TC-005",
-    req_id: "REQ-003",
-    priority: "MEDIUM",
-    title: "사용자 프로필 정보 수정",
-    description: "로그인된 사용자가 자신의 프로필 정보를 수정할 수 있는지 확인합니다.",
-    preconditions: "사용자가 로그인된 상태이어야 합니다.",
-    test_steps: [
-      "프로필 설정 페이지로 이동합니다.",
-      "이름 필드를 수정합니다.",
-      "저장 버튼을 클릭합니다.",
-      "페이지를 새로고침 후 변경사항을 확인합니다.",
-    ],
-    expected_result: "수정된 프로필 정보가 저장되고 화면에 반영됩니다.",
-  },
-];
-
-// ── 우선순위 설정 ──────────────────────────────────────────
-const PRIORITY_CONFIG = {
-  HIGH:   { label: "높음", bg: "#fee2e2", color: "#dc2626" },
-  MEDIUM: { label: "보통", bg: "#fef3c7", color: "#d97706" },
-  LOW:    { label: "낮음", bg: "#d1fae5", color: "#059669" },
-};
 
 
 // ── 스텝 정규화 ────────────────────────────────────────────
@@ -109,6 +23,12 @@ function FieldLabel({ children }) {
     </div>
   );
 }
+
+const PRIORITY_CONFIG = {
+  high:   { label: "High",   bg: "#fee2e2", color: "#dc2626" },
+  medium: { label: "Medium", bg: "#fef3c7", color: "#d97706" },
+  low:    { label: "Low",    bg: "#d1fae5", color: "#059669" },
+};
 
 const editTextareaStyle = {
   width: "100%", boxSizing: "border-box",
@@ -435,6 +355,7 @@ export default function ReviewPage() {
   const {
       testcases: storeTestcases,
       setTestcases: setStoreTestcases,
+      setReviewedTestcases,
       fetchTestcasesBySession,
       activeSessionId,
     } = useQaStore();
@@ -446,13 +367,10 @@ export default function ReviewPage() {
     }
   }, [activeSessionId]);
 
-  // 활성 세션이 있으면 샘플 데이터 대신 빈 배열 사용 (실제 데이터 로딩 대기)
   const rawTestcases =
     storeTestcases.length > 0
       ? storeTestcases
-      : activeSessionId
-      ? []
-      : SAMPLE_TESTCASES;
+      : [];
 
   const [testcases, setTestcases] = useState(() =>
     rawTestcases.map((tc) => ({
@@ -488,8 +406,14 @@ export default function ReviewPage() {
   }, [testcases]);
 
   const reqIds = useMemo(() => Object.keys(reqGroups), [reqGroups]);
-  const [selectedReq, setSelectedReq] = useState(() => reqIds[0] || null);
+  const [selectedReq, setSelectedReq] = useState(null);
   const [checkedReqs, setCheckedReqs] = useState(() => new Set());
+
+  useEffect(() => {
+    if (reqIds.length > 0 && (!selectedReq || !reqGroups[selectedReq])) {
+      setSelectedReq(reqIds[0]);
+    }
+  }, [reqIds]);
 
   const allReqsChecked = reqIds.length > 0 && checkedReqs.size === reqIds.length;
   const someReqsChecked = checkedReqs.size > 0 && !allReqsChecked;
@@ -507,9 +431,18 @@ export default function ReviewPage() {
     setCheckedReqs(allReqsChecked ? new Set() : new Set(reqIds));
   };
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     const selected = Array.from(checkedReqs).flatMap((reqId) => reqGroups[reqId] || []);
-    setStoreTestcases(selected);
+    const selectedIds = new Set(selected.map((tc) => tc.testcase_id));
+
+    try {
+      await updateReviewStatus(activeSessionId, Array.from(selectedIds));
+    } catch (err) {
+      console.error("검토 상태 저장 실패:", err);
+    }
+
+    setReviewedTestcases(selected);
+    setStoreTestcases(storeTestcases.filter((tc) => !selectedIds.has(tc.testcase_id)));
     navigate("/export");
   };
 
