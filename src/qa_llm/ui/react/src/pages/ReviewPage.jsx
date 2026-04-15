@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { updateReviewStatus } from "../features/qa/api";
+import { updateReviewStatus, updateTestcase, deleteTestcase } from "../features/qa/api";
 
 
 
@@ -201,11 +201,6 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
           onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
           style={editTextareaStyle} />
 
-        <FieldLabel>사전 조건</FieldLabel>
-        <textarea value={draft.preconditions || ""} rows={2}
-          onChange={(e) => setDraft((d) => ({ ...d, preconditions: e.target.value }))}
-          style={editTextareaStyle} />
-
         <FieldLabel>테스트 단계</FieldLabel>
         <div style={{ marginBottom: "10px" }}>
           {(draft.test_steps || []).map((step, i) => (
@@ -321,13 +316,6 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
         </div>
       )}
 
-      {tc.preconditions && (
-        <div style={{ marginBottom: "8px" }}>
-          <FieldLabel>사전 조건</FieldLabel>
-          <p style={{ margin: 0, fontSize: "12px", color: "#374151", lineHeight: "1.6" }}>{tc.preconditions}</p>
-        </div>
-      )}
-
       {displaySteps.length > 0 && (
         <div style={{ marginBottom: "8px" }}>
           <FieldLabel>테스트 단계</FieldLabel>
@@ -376,7 +364,6 @@ export default function ReviewPage() {
     rawTestcases.map((tc) => ({
       ...tc,
       req_id: tc.requirement_id,  
-      preconditions: "",
       test_steps: (tc.test_steps || []).map(normalizeStep),
     }))
   );
@@ -386,8 +373,7 @@ export default function ReviewPage() {
       setTestcases(
         storeTestcases.map((tc) => ({
           ...tc,
-          req_id: tc.requirement_id,  
-          preconditions: "",
+          req_id: tc.requirement_id,
           test_steps: (tc.test_steps || []).map(normalizeStep),
         }))
       );
@@ -446,11 +432,27 @@ export default function ReviewPage() {
     navigate("/export");
   };
 
-  const handleUpdate = (globalIndex, updated) => {
+  const handleUpdate = async (globalIndex, updated) => {
     setTestcases((tcs) => tcs.map((tc, i) => (i === globalIndex ? updated : tc)));
+    try {
+      await updateTestcase(activeSessionId, updated.testcase_id, {
+        title: updated.title,
+        description: updated.description,
+        test_steps: updated.test_steps,
+        expected_result: updated.expected_result,
+      });
+    } catch (err) {
+      console.error("테스트케이스 수정 실패:", err);
+    }
   };
-  const handleDelete = (globalIndex) => {
+  const handleDelete = async (globalIndex) => {
+    const tc = testcases[globalIndex];
     setTestcases((tcs) => tcs.filter((_, i) => i !== globalIndex));
+    try {
+      await deleteTestcase(activeSessionId, tc.testcase_id);
+    } catch (err) {
+      console.error("테스트케이스 삭제 실패:", err);
+    }
   };
 
   const selectedTestcases = selectedReq ? (reqGroups[selectedReq] || []) : [];

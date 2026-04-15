@@ -228,3 +228,16 @@ export async function deleteDocument(documentId, sessionId) {
     method: "DELETE",
   });
 }
+
+export async function updateTestcase(sessionId, testcaseId, fields) {
+  return request(`/api/testcases/${testcaseId}`, {
+    method: "PUT",
+    body: JSON.stringify({ session_id: sessionId, ...fields }),
+  });
+}
+
+export async function deleteTestcase(sessionId, testcaseId) {
+  return request(`/api/testcases/${testcaseId}?session_id=${sessionId}`, {
+    method: "DELETE",
+  });
+}
