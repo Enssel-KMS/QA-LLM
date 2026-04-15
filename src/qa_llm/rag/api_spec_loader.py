@@ -11,11 +11,33 @@ import yaml
 from qa_llm.rag.schemas import Chunk
 
 
+def load_api_spec_bytes(content: bytes, filename: str, session_id: UUID) -> Dict[str, Any]:
+    file_hash = hashlib.sha256(content).hexdigest()
+    text = content.decode("utf-8")
+    if filename.endswith(".json"):
+        data = json.loads(text)
+    elif filename.endswith((".yaml", ".yml")):
+        data = yaml.safe_load(text)
+    else:
+        raise ValueError("지원하지 않는 파일 형식입니다. (.json, .yaml)")
+    return _build_result(data, filename, filename, file_hash, session_id)
+
+
 def load_api_spec(file_path: str, session_id: UUID) -> Dict[str, Any]:
     path = Path(file_path)
     file_hash = _hash_file(path)
     data = _load_file(file_path)
+    return _build_result(data, path.name, str(path.resolve()), file_hash, session_id)
 
+
+def _build_result(
+    data: Dict[str, Any],
+    file_name: str,
+    file_path: str,
+    file_hash: str,
+    session_id: UUID,
+) -> Dict[str, Any]:
+    suffix = Path(file_name).suffix.lstrip(".")
     paths = data.get("paths", {})
 
     api_specs = []
@@ -57,9 +79,9 @@ def load_api_spec(file_path: str, session_id: UUID) -> Dict[str, Any]:
             chunks.append(Chunk(
                 chunk_id=chunk_id,
                 document_id=None,
-                source_file_name=path.name,
-                source_file_path=str(path.resolve()),
-                source_file_type=path.suffix.lstrip("."),
+                source_file_name=file_name,
+                source_file_path=file_path,
+                source_file_type=suffix,
                 file_hash=file_hash,
                 chunk_index=chunk_index,
                 page_no=None,

@@ -30,7 +30,7 @@ from qa_llm.rag.document_loader import DocumentLoader
 from qa_llm.rag.chunker import Chunker
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
-from qa_llm.rag.api_spec_loader import load_api_spec
+from qa_llm.rag.api_spec_loader import load_api_spec_bytes
 from qa_llm.rag.schemas import LoadedDocument
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
 from qa_llm.db.repositories.api_spec_repository import ApiSpecRepository
@@ -52,9 +52,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PROJECT_DATA_DIR = Path("project_data")
-UPLOAD_ROOT_DIR = PROJECT_DATA_DIR / "uploads"
-UPLOAD_ROOT_DIR.mkdir(parents=True, exist_ok=True)
 
 app.include_router(health_router)
 app.include_router(profiles_router)
@@ -97,34 +94,22 @@ async def upload_files(
     embedder = Embedder()
     store = VectorStore()
 
-    session_upload_dir = UPLOAD_ROOT_DIR / str(session_id) / "original"
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
-
-    saved_files = []
-
     uploaded_document_ids = []
     total_chunk_count = 0
 
-
     for file in files:
-        file_path = session_upload_dir / file.filename
-
-        with open(file_path, "wb") as f:
-            f.write(await file.read())
-
-        saved_files.append(str(file_path.resolve()))
-
-
-    for path in saved_files:
-        suffix = Path(path).suffix.lower()
+        content = await file.read()
+        filename = file.filename
+        suffix = Path(filename).suffix.lower()
+        virtual_path = f"uploads/{session_id}/{filename}"
         document_id: UUID | None = None
 
         try:
             with SessionLocal() as db:
                 document_row = DocumentRepository(db).upsert(
                     session_id=session_id,
-                    file_name=Path(path).name,
-                    file_path=str(Path(path).resolve()),
+                    file_name=filename,
+                    file_path=virtual_path,
                     file_type=suffix.lstrip("."),
                     file_hash=None,
                     upload_status="processing",
@@ -136,13 +121,12 @@ async def upload_files(
             if document_id is None:
                 raise ValueError("document_id 생성 실패")
 
-
             if suffix in (".json", ".yaml", ".yml"):
-                result = load_api_spec(path, session_id)
+                result = load_api_spec_bytes(content, filename, session_id)
                 file_chunks = result["chunks"]
                 file_api_specs = result["api_specs"]
             else:
-                docs = loader.load(path)
+                docs = loader.load_bytes(content, filename)
                 file_chunks = chunker.split(docs)
                 file_api_specs = []
 
@@ -156,13 +140,9 @@ async def upload_files(
                     db.commit()
                 continue
 
-
-            file_hash = file_chunks[0].file_hash
-
             for chunk in file_chunks:
                 chunk.document_id = str(document_id)
-
-
+                chunk.source_file_path = virtual_path
 
             with SessionLocal() as db:
                 chunk_repo = ChunkRepository(db)
@@ -184,7 +164,6 @@ async def upload_files(
                     )
 
                 db.commit()
-
 
             embedding_results = embedder.encode(file_chunks)
             vectors = [r["embedding"] for r in embedding_results]
@@ -218,13 +197,12 @@ async def upload_files(
 
             raise HTTPException(
                 status_code=500,
-                detail=f"파일 처리 실패 ({Path(path).name}): {e}",
+                detail=f"파일 처리 실패 ({filename}): {e}",
             )
 
     return {
         "session_id": str(session_id),
-        "files": saved_files,
-        "document_ids": uploaded_document_ids,  
+        "document_ids": uploaded_document_ids,
         "chunk_count": total_chunk_count,
     }
 
@@ -240,9 +218,7 @@ async def upload_text_context(
         raise HTTPException(status_code=400, detail="텍스트가 비어 있습니다.")
 
     text_hash = hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
-    virtual_path = str((UPLOAD_ROOT_DIR / str(session_id) / "original" / "text_input.txt").resolve())
-    session_upload_dir = UPLOAD_ROOT_DIR / str(session_id) / "original"
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
+    virtual_path = f"uploads/{session_id}/text_input.txt"
 
     document_id: UUID | None = None
 
