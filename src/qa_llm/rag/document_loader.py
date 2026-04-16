@@ -65,48 +65,65 @@ class DocumentLoader:
         return docs
 
     def _load_docx(self, source: io.BytesIO, filename: str, file_hash: str) -> List[LoadedDocument]:
+        from docx.oxml.ns import qn
+
         doc = Document(source)
         docs = []
 
         current_heading = None
         current_texts = []
 
-        for paragraph in doc.paragraphs:
-            text = paragraph.text.strip()
-            if not text:
-                continue
+        def flush():
+            if current_texts:
+                docs.append(LoadedDocument(
+                    source_file_name=filename,
+                    source_file_path=filename,
+                    source_file_type="docx",
+                    file_hash=file_hash,
+                    page_no=None,
+                    sheet_name=None,
+                    heading=current_heading,
+                    text="\n".join(current_texts),
+                ))
+                current_texts.clear()
 
-            if paragraph.style.name.startswith("Heading"):
-                if current_texts:
-                    docs.append(LoadedDocument(
-                        source_file_name=filename,
-                        source_file_path=filename,
-                        source_file_type="docx",
-                        file_hash=file_hash,
-                        page_no=None,
-                        sheet_name=None,
-                        heading=current_heading,
-                        text="\n".join(current_texts),
-                    ))
-                    current_texts = []
+        # 본문 요소를 문서 순서대로 순회 (단락 + 테이블 모두 포함)
+        for block in doc.element.body:
+            tag = block.tag.split("}")[-1] if "}" in block.tag else block.tag
 
-                current_heading = text
+            if tag == "p":
+                # 단락 처리
+                from docx.text.paragraph import Paragraph
+                para = Paragraph(block, doc)
+                text = para.text.strip()
+                if not text:
+                    continue
 
-            else:
-                current_texts.append(text)
+                style_name = para.style.name if para.style else ""
+                is_heading = (
+                    style_name.startswith("Heading")
+                    or style_name.startswith("제목")
+                    or style_name.startswith("heading")
+                )
 
-        if current_texts:
-            docs.append(LoadedDocument(
-                source_file_name=filename,
-                source_file_path=filename,
-                source_file_type="docx",
-                file_hash=file_hash,
-                page_no=None,
-                sheet_name=None,
-                heading=current_heading,
-                text="\n".join(current_texts),
-            ))
+                if is_heading:
+                    flush()
+                    current_heading = text
+                else:
+                    current_texts.append(text)
 
+            elif tag == "tbl":
+                # 테이블 처리: 각 행을 " | " 구분으로 이어붙임
+                from docx.table import Table
+                table = Table(block, doc)
+                for row in table.rows:
+                    cells = [cell.text.strip() for cell in row.cells]
+                    cells = list(dict.fromkeys(cells))  # 병합 셀 중복 제거
+                    row_text = " | ".join(c for c in cells if c)
+                    if row_text:
+                        current_texts.append(row_text)
+
+        flush()
         return docs
 
     def _load_xlsx(self, source: io.BytesIO, filename: str, file_hash: str) -> List[LoadedDocument]:
