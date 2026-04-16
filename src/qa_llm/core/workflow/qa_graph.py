@@ -91,7 +91,7 @@ def rag_node(state: QAState):
 
     # (session_id, chunk_id) → chunks.id(PK) 매핑: 세션 격리 보장
     chunk_pk_map = {
-        (str(c.session_id), str(c.chunk_id)): str(c.id)
+        (str(c.session_id), c.chunk_id.hex): str(c.id)
         for c in chunks
     }
 
@@ -176,7 +176,7 @@ def testcase_node(state: QAState):
 
         testcase = testcase_generator.generate(
             input_requirement,
-            scenario
+            scenario,
         )
 
         testcases.append(testcase)

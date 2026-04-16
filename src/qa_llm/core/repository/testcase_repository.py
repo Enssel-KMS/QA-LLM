@@ -22,6 +22,7 @@ def _resolve_api_id(
     db: Session,
     session_id: UUID,
     source_chunk_ids: list[str],
+    scenarios: list[Scenario], 
 ) -> int | None:
     """
     API 명세를 시나리오에 연결할 api_id를 찾는다.
@@ -95,6 +96,52 @@ def _resolve_api_id(
             if spec:
                 return spec.api_id
 
+    # ── 3단계: 세션의 모든 API 헤딩 청크와 시나리오 텍스트 기반 매칭 ──
+    scenario_text = " ".join(
+        f"{s.title} {s.description}" for s in scenarios
+    ).lower()
+
+    all_api_chunks = (
+        db.query(ChunkORM)
+        .filter(
+            ChunkORM.session_id == session_id,
+            ChunkORM.heading.isnot(None),
+        )
+        .all()
+    )
+
+    best_api_id = None
+    best_score = 0
+    for chunk in all_api_chunks:
+        m = _API_HEADING_RE.match(chunk.heading or "")
+        if not m:
+            continue
+        spec = (
+            db.query(ApiSpecORM)
+            .filter(
+                ApiSpecORM.session_id == session_id,
+                ApiSpecORM.method == m.group(1),
+                ApiSpecORM.endpoint == m.group(2),
+            )
+            .first()
+        )
+        if not spec:
+            continue
+        # 엔드포인트 경로 세그먼트가 시나리오 텍스트에 몇 개 포함되는지로 점수 계산
+        path_parts = [p for p in m.group(2).split("/") if p]
+        score = sum(1 for part in path_parts if part.lower() in scenario_text)
+        if score > best_score:
+            best_score = score
+            best_api_id = spec.api_id
+
+    if best_api_id is not None:
+        return best_api_id
+
+    # ── 4단계: 세션에 ApiSpec 단 하나면 그대로 사용 ──────────
+    api_specs = db.query(ApiSpecORM).filter(ApiSpecORM.session_id == session_id).all()
+    if len(api_specs) == 1:
+        return api_specs[0].api_id
+
     return None
 
 
@@ -130,7 +177,7 @@ class TestCaseRepository:
             )
 
             # API 명세를 찾을 수 있을 때만 시나리오에 api_id 연결
-            api_id = _resolve_api_id(db, session_id, source_chunk_ids)
+            api_id = _resolve_api_id(db, session_id, source_chunk_ids, scenarios)
             if api_id is not None:
                 for scenario in scenarios:
                     scenario.api_id = api_id

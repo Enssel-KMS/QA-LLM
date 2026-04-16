@@ -71,6 +71,7 @@ class TestCaseGenerator:
         data.setdefault("expected_result", [])
 
         data.pop("id", None)
+        data.pop("test_data", None)  # 구 프롬프트 필드 제거
 
         # steps 정규화
         if isinstance(data.get("test_steps"), str):
@@ -85,6 +86,10 @@ class TestCaseGenerator:
             data["test_steps"] = fixed_steps
 
         data["expected_result"] = self._normalize_expected_result(data.get("expected_result"))
+
+        # input_data, expected_status는 api_spec에서 가져오므로 LLM 출력 무시
+        data["input_data"] = None
+        data["expected_status"] = None
 
         try:
             testcase = TestCase(
