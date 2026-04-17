@@ -198,13 +198,15 @@ def testcase_node(state: QAState):
 
     testcases = []
 
-    api_spec_data = _get_api_spec_data(
-        state["session_id"],
-        state.get("source_chunk_ids", []),
-        scenarios
-    )
 
     for scenario in scenarios:
+
+        api_spec_data = _get_api_spec_data(
+            state["session_id"],
+            state.get("source_chunk_ids", []),
+            [scenario]   
+        )
+
 
         testcase = testcase_generator.generate(
             input_requirement,
@@ -369,15 +371,16 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
         validation_results = []
         has_warning = False
 
-        api_spec_data = _get_api_spec_data(
-            session_id,
-            state.get("source_chunk_ids", []),
-            scenarios
-        )
 
         for scenario in scenarios:
             testcase = None
             validation_result = None
+
+            api_spec_data = _get_api_spec_data(
+                    session_id,
+                    state.get("source_chunk_ids", []),
+                    [scenario]
+                )
 
             for attempt in range(MAX_STREAM_RETRIES + 1):
                 testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
