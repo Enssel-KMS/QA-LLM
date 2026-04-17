@@ -24,6 +24,36 @@ function FieldLabel({ children }) {
   );
 }
 
+// ── 기대 결과 렌더러 ───────────────────────────────────────
+function parseExpectedResult(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("[")) {
+      try { return JSON.parse(trimmed); } catch {}
+    }
+  }
+  return null;
+}
+
+function ExpectedResult({ value }) {
+  const items = parseExpectedResult(value);
+  if (items && items.length > 0) {
+    return (
+      <ul style={{ margin: 0, paddingLeft: "14px", display: "flex", flexDirection: "column", gap: "3px" }}>
+        {items.map((item, i) => (
+          <li key={i} style={{ fontSize: "12px", color: "#059669", lineHeight: "1.6" }}>{item}</li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <p style={{ margin: 0, fontSize: "12px", color: "#059669", lineHeight: "1.6" }}>
+      {typeof value === "string" ? value : JSON.stringify(value)}
+    </p>
+  );
+}
+
 const PRIORITY_CONFIG = {
   high:   { label: "High",   bg: "#fee2e2", color: "#dc2626" },
   medium: { label: "Medium", bg: "#fef3c7", color: "#d97706" },
@@ -328,9 +358,7 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
       {tc.expected_result && (
         <div style={{ borderTop: "1px solid #f3f4f6", paddingTop: "8px" }}>
           <FieldLabel>기대 결과</FieldLabel>
-          <p style={{ margin: 0, fontSize: "12px", color: "#059669", lineHeight: "1.6" }}>
-            {typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result)}
-          </p>
+          <ExpectedResult value={tc.expected_result} />
         </div>
       )}
     </div>
