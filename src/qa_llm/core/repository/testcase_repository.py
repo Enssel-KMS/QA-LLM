@@ -38,7 +38,7 @@ def _resolve_api_id(
         except (ValueError, AttributeError):
             uuid_ids = []
 
-    # ── 1단계: source_chunk_ids에서 찾기 ────────────────────
+
     if uuid_ids:
         for chunk in (
             db.query(ChunkORM)
@@ -64,7 +64,7 @@ def _resolve_api_id(
             if spec:
                 return spec.api_id
 
-    # ── 2단계: source chunk와 같은 문서 내 API 헤딩 찾기 ─────
+
     if uuid_ids:
         doc_ids = {
             row.document_id
@@ -96,7 +96,7 @@ def _resolve_api_id(
             if spec:
                 return spec.api_id
 
-    # ── 3단계: 세션의 모든 API 헤딩 청크와 시나리오 텍스트 기반 매칭 ──
+
     scenario_text = " ".join(
         f"{s.title} {s.description}" for s in scenarios
     ).lower()
@@ -127,7 +127,7 @@ def _resolve_api_id(
         )
         if not spec:
             continue
-        # 엔드포인트 경로 세그먼트가 시나리오 텍스트에 몇 개 포함되는지로 점수 계산
+
         path_parts = [p for p in m.group(2).split("/") if p]
         score = sum(1 for part in path_parts if part.lower() in scenario_text)
         if score > best_score:
@@ -137,10 +137,6 @@ def _resolve_api_id(
     if best_api_id is not None:
         return best_api_id
 
-    # ── 4단계: 세션에 ApiSpec 단 하나면 그대로 사용 ──────────
-    api_specs = db.query(ApiSpecORM).filter(ApiSpecORM.session_id == session_id).all()
-    if len(api_specs) == 1:
-        return api_specs[0].api_id
 
     return None
 
