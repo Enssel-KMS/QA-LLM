@@ -89,7 +89,6 @@ def rag_node(state: QAState):
     if not chunks:
         return {}
 
-    # (session_id, chunk_id) → chunks.id(PK) 매핑: 세션 격리 보장
     chunk_pk_map = {
         (str(c.session_id), c.chunk_id.hex): str(c.id)
         for c in chunks
@@ -115,7 +114,7 @@ def rag_node(state: QAState):
     if retrieved_docs:
         for item in retrieved_docs:
             raw_id = str(item["id"])
-            # vector store ID 형식: "{session_id}:{chunk_id}"
+
             if ":" in raw_id:
                 vs_session_id, logical_chunk_id = raw_id.split(":", 1)
             else:
@@ -290,6 +289,8 @@ graph = builder.compile()
 # STREAMING GENERATOR
 # ==========================================================
 
+MAX_STREAM_RETRIES = 2
+
 async def stream_generate(session_id: str, requirement: str, requirement_id: str, summary: str):
     """Async generator that yields progress events for SSE streaming."""
 
@@ -308,11 +309,11 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
     }
 
     try:
-        # RAG node
+
         rag_result = rag_node(state)
         state.update(rag_result)
 
-        # Scenario node
+
         scenario_result = scenario_node(state)
         state.update(scenario_result)
         scenarios = state.get("scenarios", [])
@@ -327,34 +328,32 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
             yield {"type": "error", "data": {"message": "No scenarios generated"}}
             return
 
-        # Testcase node (yield each testcase as it is generated)
+
         input_requirement = summary or requirement
+
         testcases = []
+        validation_results = []
+        has_warning = False
 
         for scenario in scenarios:
-            testcase = testcase_generator.generate(input_requirement, scenario)
+            testcase = None
+            validation_result = None
+
+            for attempt in range(MAX_STREAM_RETRIES + 1):
+                testcase = testcase_generator.generate(input_requirement, scenario)
+                validation_result = validator.validate(testcase)
+
+                if validation_result.get("valid", False):
+                    break
+            
+            if not validation_result.get("valid", False):
+                has_warning = True
+
             testcases.append(testcase)
 
-            tc_data = (
-                testcase.model_dump() if hasattr(testcase, "model_dump")
-                else (testcase.__dict__ if hasattr(testcase, "__dict__") else testcase)
-            )
-            yield {"type": "testcase", "data": {"testcase": tc_data}}
-
-        state["testcases"] = testcases
-
-        if not testcases:
-            yield {"type": "error", "data": {"message": "No testcases generated"}}
-            return
-
-        # Validator node
-        validation_results = []
-        all_valid = True
-        for tc in testcases:
-            validation_result = validator.validate(tc)
             validation_results.append(
                 {
-                    "testcase_id": tc.testcase_id,
+                    "testcase_id": testcase.testcase_id,
                     "expected_result_testable": validation_result.get("expected_result_testable", False),
                     "steps_executable": validation_result.get("steps_executable", False),
                     "input_valid": validation_result.get("input_valid", False),
@@ -364,25 +363,44 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
                     "issues": validation_result.get("issues"),
                 }
             )
-            if not validation_result.get("valid", False):
-                all_valid = False
-        state["validation_result"] = all_valid
-        state["validation_results"] = validation_results
 
-        # Save node
-        if all_valid:
-
-            repository.save_generation(
-                session_id=UUID(session_id),
-                requirement_id=requirement_id,
-                requirement_description=requirement,
-                scenarios=scenarios,
-                testcases=testcases,
-                source_chunk_ids=state.get("source_chunk_ids", []),
-                validation_results=state.get("validation_results", []),
+            tc_data = (
+                testcase.model_dump() if hasattr(testcase, "model_dump")
+                else (testcase.__dict__ if hasattr(testcase, "__dict__") else testcase)
             )
+            yield {"type": "testcase", "data": {"testcase": tc_data}}
 
-        yield {"type": "done"}
+        state["testcases"] = testcases
+        state["validation_results"] = validation_results
+        state["validation_result"] = not has_warning
+
+        if not testcases:
+            yield {"type": "error", "data": {"message": "No testcases generated"}}
+            return
+        
+        repository.save_generation(
+            session_id=UUID(session_id),
+            requirement_id=requirement_id,
+            requirement_description=requirement,
+            scenarios=scenarios,
+            testcases=testcases,
+            source_chunk_ids=state.get("source_chunk_ids", []),
+            validation_results=validation_results,
+        )
+
+        yield {
+            "type": "done",
+            "data": {
+                "has_warning": has_warning,
+                "message": (
+                    "일부 테스트케이스가 검증 기준을 충족하지 못했습니다. 검토 페이지에서 내용을 확인해 주세요."
+                    if has_warning
+                    else None
+                ),
+            },
+        }
 
     except Exception as e:
         yield {"type": "error", "data": {"message": str(e)}}
+
+       
