@@ -45,13 +45,29 @@ def _build_result(
         chunks = []
         chunk_index = 1
 
+        HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
+
         for endpoint, methods in paths.items():
+
+            path_parameters = []
+            if isinstance(methods, dict):
+                path_parameters = methods.get("parameters", [])
+
             for method, spec in methods.items():
+
+                if method.lower() not in HTTP_METHODS:
+                    continue
+
+                if not isinstance(spec, dict):
+                    continue
 
                 method_upper = method.upper()
 
                 summary = spec.get("summary", "")
-                parameters = spec.get("parameters", [])
+
+                method_parameters = spec.get("parameters", [])
+                parameters = (path_parameters or []) + (method_parameters or [])
+
                 request_body = spec.get("requestBody", {})
                 responses = spec.get("responses", {})
 
