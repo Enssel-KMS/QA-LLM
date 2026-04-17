@@ -40,7 +40,6 @@ def _build_result(
     suffix = Path(file_name).suffix.lstrip(".")
     paths = data.get("paths", {}) if isinstance(data, dict) else {}
 
-    # OpenAPI Spec 형식 (paths 키 존재)
     if paths:
         api_specs = []
         chunks = []
@@ -98,6 +97,120 @@ def _build_result(
             "api_specs": api_specs,
             "chunks": chunks,
         }
+    
+    endpoints = data.get("endpoints", []) if isinstance(data, dict) else []
+
+    if endpoints and isinstance(endpoints, list):
+        api_specs = []
+        chunks = []
+        chunk_index = 1
+
+        for ep in endpoints:
+            endpoint_path = ep.get("endpoint", "")
+            method = ep.get("method", "").upper()
+
+            if not endpoint_path or method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+                continue
+
+
+            auth = ep.get("auth", "")
+            headers_list = []
+            if auth:
+                headers_list.append({
+                    "name": "Authorization",
+                    "in": "header",
+                    "schema": {"type": "string"},
+                    "example": auth
+                })
+            headers_json = json.dumps(headers_list, ensure_ascii=False) if headers_list else ""
+
+            request_example = _extract_custom_request_example(ep.get("request_body", {}))
+
+
+            expected_status = _extract_status_code(ep.get("responses", {}))
+
+            api_spec = {
+                "session_id": session_id,
+                "endpoint": endpoint_path,
+                "method": method,
+                "headers": headers_json,
+                "request_example": request_example,
+                "expected_status": expected_status,
+            }
+
+            api_specs.append(api_spec)
+
+            chunk_text = _build_custom_chunk_content(ep)
+
+            chunk_id = hashlib.md5(f"{file_hash}_{chunk_index}".encode()).hexdigest()
+
+            chunks.append(Chunk(
+                chunk_id=chunk_id,
+                document_id=None,
+                source_file_name=file_name,
+                source_file_path=file_path,
+                source_file_type=suffix,
+                file_hash=file_hash,
+                chunk_index=chunk_index,
+                page_no=None,
+                sheet_name=None,
+                heading=f"{method} {endpoint_path}", 
+                chunk_text=chunk_text,
+            ))
+
+            chunk_index += 1
+
+        return {
+            "api_specs": api_specs,
+            "chunks": chunks,
+        }
+    
+    detected = _detect_api_like_structure(data)
+
+    if detected:
+        api_specs = []
+        chunks = []
+        chunk_index = 1
+
+        for ep in detected:
+            endpoint_path = ep.get("endpoint", "")
+            method = ep.get("method", "").upper()
+
+            if not endpoint_path:
+                continue
+
+            api_spec = {
+                "session_id": session_id,
+                "endpoint": endpoint_path,
+                "method": method,
+                "headers": "",
+                "request_example": _extract_custom_request_example(ep.get("request_body", {})),
+                "expected_status": _extract_status_code(ep.get("responses", {})),
+            }
+
+            api_specs.append(api_spec)
+
+            chunk_text = _build_custom_chunk_content(ep)
+
+            chunk_id = hashlib.md5(f"{file_hash}_{chunk_index}".encode()).hexdigest()
+
+            chunks.append(Chunk(
+                chunk_id=chunk_id,
+                document_id=None,
+                source_file_name=file_name,
+                source_file_path=file_path,
+                source_file_type=suffix,
+                file_hash=file_hash,
+                chunk_index=chunk_index,
+                page_no=None,
+                sheet_name=None,
+                heading=f"{method} {endpoint_path}",
+                chunk_text=chunk_text,
+            ))
+
+            chunk_index += 1
+
+        return {"api_specs": api_specs, "chunks": chunks}
 
     # 일반 YAML/JSON 문서 형식 (정책서, 설정 파일 등) → 섹션별 텍스트 청킹
     chunks = _build_section_chunks(data, file_name, file_path, file_hash, suffix)
@@ -122,7 +235,7 @@ def _build_section_chunks(
     if isinstance(data, dict):
         sections = data.items()
     else:
-        # 최상위가 리스트인 경우 인덱스를 키로 사용
+
         sections = ((str(i), v) for i, v in enumerate(data))
 
     for key, value in sections:
@@ -241,3 +354,82 @@ def _build_chunk_content(
 [Responses]
 {json.dumps(responses, ensure_ascii=False, indent=2)}
 """.strip()
+
+def _extract_custom_request_example(request_body: dict) -> str:
+    schema = (
+        request_body.get("schema")
+        or request_body.get("content", {})
+            .get("application/json", {})
+            .get("schema", {})
+    )
+
+    if not schema:
+        return ""
+
+    example = {}
+    for field, spec in schema.items():
+        if isinstance(spec, dict):
+            if "example" in spec:
+                example[field] = spec["example"]
+            elif "default" in spec:
+                example[field] = spec["default"]
+            elif "enum" in spec and spec["enum"]:
+                example[field] = spec["enum"][0]
+            elif spec.get("nullable"):
+                example[field] = None
+
+    return json.dumps(example, ensure_ascii=False) if example else ""
+
+
+def _build_custom_chunk_content(ep: dict) -> str:
+    return f"""
+[API]
+{ep.get('method','').upper()} {ep.get('endpoint','')}
+
+[Summary]
+{ep.get('summary', '')}
+
+[Request Body]
+{json.dumps(ep.get('request_body', {}), ensure_ascii=False, indent=2)}
+
+[Responses]
+{json.dumps(ep.get('responses', {}), ensure_ascii=False, indent=2)}
+""".strip()
+
+
+def _detect_api_like_structure(data: dict) -> list[dict]:
+    results = []
+
+    if not isinstance(data, dict):
+        return results
+
+    for key, value in data.items():
+
+        if isinstance(key, str) and key.startswith("/"):
+            if isinstance(value, dict):
+                for method, spec in value.items():
+                    if method.lower() in {"get", "post", "put", "patch", "delete"}:
+                        results.append({
+                            "endpoint": key,
+                            "method": method.upper(),
+                            "summary": spec.get("summary", ""),
+                            "request_body": spec.get("requestBody") or spec.get("request_body", {}),
+                            "responses": spec.get("responses", {}),
+                            "headers": _extract_headers(spec.get("parameters", [])),
+                        })
+
+        if isinstance(value, dict):
+            endpoint = value.get("endpoint")
+            method = value.get("method")
+
+            if endpoint and method:
+                results.append({
+                    "endpoint": endpoint,
+                    "method": method.upper(),
+                    "summary": value.get("summary", ""),
+                    "request_body": value.get("request_body", {}),
+                    "responses": value.get("responses", {}),
+                    "headers": "",
+                })
+
+    return results
