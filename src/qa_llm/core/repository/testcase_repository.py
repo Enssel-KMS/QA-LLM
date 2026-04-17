@@ -22,13 +22,15 @@ def _resolve_api_id(
     db: Session,
     session_id: UUID,
     source_chunk_ids: list[str],
-    scenarios: list[Scenario], 
+    scenarios: list[Scenario],
 ) -> int | None:
     """
     API 명세를 시나리오에 연결할 api_id를 찾는다.
 
-    1단계: source_chunk_ids 중 API 헤딩 청크가 있으면 그 endpoint로 ApiSpec 조회
-    2단계: source chunk와 같은 문서 내 API 헤딩 청크로 ApiSpec 조회
+    모든 후보 청크를 수집한 뒤, 아래 점수로 최적 spec을 선택한다.
+    - chunk_text 단어 겹침 점수 (한국어 텍스트 매칭)
+    - path 단어 겹침 점수
+    - 출처 우선순위: source_chunk (+200) > 동일 문서 (+100) > 전체 세션 (+0)
     불명확하면 연결하지 않고 None 반환
     """
     uuid_ids: list[UUID] = []
@@ -38,85 +40,25 @@ def _resolve_api_id(
         except (ValueError, AttributeError):
             uuid_ids = []
 
-
-    if uuid_ids:
-        for chunk in (
-            db.query(ChunkORM)
-            .filter(
-                ChunkORM.id.in_(uuid_ids),
-                ChunkORM.session_id == session_id,
-                ChunkORM.heading.isnot(None),
-            )
-            .all()
-        ):
-            m = _API_HEADING_RE.match(chunk.heading or "")
-            if not m:
-                continue
-            spec = (
-                db.query(ApiSpecORM)
-                .filter(
-                    ApiSpecORM.session_id == session_id,
-                    ApiSpecORM.method == m.group(1),
-                    ApiSpecORM.endpoint == m.group(2),
-                )
-                .first()
-            )
-            if spec:
-                return spec.api_id
-
-
-    if uuid_ids:
-        doc_ids = {
-            row.document_id
-            for row in db.query(ChunkORM.document_id)
-            .filter(ChunkORM.id.in_(uuid_ids), ChunkORM.session_id == session_id)
-            .all()
-        }
-        for chunk in (
-            db.query(ChunkORM)
-            .filter(
-                ChunkORM.document_id.in_(doc_ids),
-                ChunkORM.session_id == session_id,
-                ChunkORM.heading.isnot(None),
-            )
-            .all()
-        ):
-            m = _API_HEADING_RE.match(chunk.heading or "")
-            if not m:
-                continue
-            spec = (
-                db.query(ApiSpecORM)
-                .filter(
-                    ApiSpecORM.session_id == session_id,
-                    ApiSpecORM.method == m.group(1),
-                    ApiSpecORM.endpoint == m.group(2),
-                )
-                .first()
-            )
-            if spec:
-                return spec.api_id
-
-
-    scenario_text = " ".join(
-        f"{s.title} {s.description}" for s in scenarios
-    ).lower()
-
-    all_api_chunks = (
-        db.query(ChunkORM)
-        .filter(
-            ChunkORM.session_id == session_id,
-            ChunkORM.heading.isnot(None),
-        )
-        .all()
+    scenario_words = set(
+        " ".join(f"{s.title} {s.description}" for s in scenarios).lower().split()
     )
 
-    best_api_id = None
-    best_score = 0
-    for chunk in all_api_chunks:
+    def _score_chunk(chunk: ChunkORM) -> int:
         m = _API_HEADING_RE.match(chunk.heading or "")
         if not m:
-            continue
-        spec = (
+            return -1
+        path_parts = [p for p in m.group(2).split("/") if p and not p.startswith("{")]
+        path_score = sum(1 for part in path_parts if part.lower() in scenario_words)
+        chunk_words = set((chunk.chunk_text or "").lower().split())
+        text_score = len(chunk_words & scenario_words)
+        return path_score * 100 + text_score
+
+    def _spec_for_chunk(chunk: ChunkORM) -> ApiSpecORM | None:
+        m = _API_HEADING_RE.match(chunk.heading or "")
+        if not m:
+            return None
+        return (
             db.query(ApiSpecORM)
             .filter(
                 ApiSpecORM.session_id == session_id,
@@ -125,20 +67,55 @@ def _resolve_api_id(
             )
             .first()
         )
+
+    # 후보 목록: (우선순위 포함 점수, api_id)
+    candidates: list[tuple[int, int]] = []
+
+    source_chunk_set: set[UUID] = set(uuid_ids)
+    doc_chunk_set: set[UUID] = set()
+
+    if uuid_ids:
+        doc_ids = {
+            row.document_id
+            for row in db.query(ChunkORM.document_id)
+            .filter(ChunkORM.id.in_(uuid_ids), ChunkORM.session_id == session_id)
+            .all()
+        }
+        doc_chunk_set = {
+            row.id
+            for row in db.query(ChunkORM.id)
+            .filter(ChunkORM.document_id.in_(doc_ids), ChunkORM.session_id == session_id)
+            .all()
+        }
+
+    all_chunks = (
+        db.query(ChunkORM)
+        .filter(
+            ChunkORM.session_id == session_id,
+            ChunkORM.heading.isnot(None),
+        )
+        .all()
+    )
+
+    for chunk in all_chunks:
+        score = _score_chunk(chunk)
+        if score < 0:
+            continue
+        spec = _spec_for_chunk(chunk)
         if not spec:
             continue
+        if chunk.id in source_chunk_set:
+            priority = 200
+        elif chunk.id in doc_chunk_set:
+            priority = 100
+        else:
+            priority = 0
+        candidates.append((priority + score, spec.api_id))
 
-        path_parts = [p for p in m.group(2).split("/") if p]
-        score = sum(1 for part in path_parts if part.lower() in scenario_text)
-        if score > best_score:
-            best_score = score
-            best_api_id = spec.api_id
+    if not candidates:
+        return None
 
-    if best_api_id is not None:
-        return best_api_id
-
-
-    return None
+    return max(candidates, key=lambda x: x[0])[1]
 
 
 class TestCaseRepository:
@@ -171,12 +148,6 @@ class TestCaseRepository:
                 description=requirement_description,
                 title=None,
             )
-
-            # API 명세를 찾을 수 있을 때만 시나리오에 api_id 연결
-            api_id = _resolve_api_id(db, session_id, source_chunk_ids, scenarios)
-            if api_id is not None:
-                for scenario in scenarios:
-                    scenario.api_id = api_id
 
             scenario_repo.upsert_many(session_id=session_id, scenarios=scenarios)
             testcase_repo.upsert_many(session_id=session_id, testcases=testcases)

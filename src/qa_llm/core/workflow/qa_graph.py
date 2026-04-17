@@ -18,38 +18,26 @@ from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 
 from qa_llm.db.session import SessionLocal
+
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
-
 from qa_llm.db.models import ChunkORM
-
 from qa_llm.db.models import ApiSpecORM
 
 
-def _get_api_spec_data(session_id: str, source_chunk_ids: list, scenarios: list):
+def _get_api_spec_data_by_id(db, api_id: int):
+    if not api_id:
+        return None
 
-    with SessionLocal() as db:
+    spec = db.query(ApiSpecORM).filter(ApiSpecORM.api_id == api_id).first()
+    if not spec:
+        return None
 
-        api_id = _resolve_api_id(
-            db,
-            UUID(session_id),
-            source_chunk_ids,
-            scenarios
-        )
-
-        if not api_id:
-            return None
-
-        spec = db.query(ApiSpecORM).filter(ApiSpecORM.api_id == api_id).first()
-
-        if not spec:
-            return None
-
-        return {
-            "endpoint": spec.endpoint,
-            "method": spec.method,
-            "headers": spec.headers,
-            "request_example": spec.request_example,
-        }
+    return {
+        "endpoint": spec.endpoint,
+        "method": spec.method,
+        "headers": spec.headers,
+        "request_example": spec.request_example,
+    }
 
 # ==========================================================
 # STATE
@@ -198,27 +186,31 @@ def testcase_node(state: QAState):
 
     testcases = []
 
+    with SessionLocal() as db:
 
-    for scenario in scenarios:
+        for scenario in scenarios:
 
-        api_spec_data = _get_api_spec_data(
-            state["session_id"],
-            state.get("source_chunk_ids", []),
-            [scenario]   
-        )
+            api_id = _resolve_api_id(
+                    db,
+                    UUID(state["session_id"]),
+                    state.get("source_chunk_ids", []),
+                    [scenario],
+                )
+        
+            scenario.api_id = api_id
+
+            api_spec_data = _get_api_spec_data_by_id(db, api_id)
 
 
-        testcase = testcase_generator.generate(
-            input_requirement,
-            scenario,
-            api_spec=api_spec_data
-        )
+            testcase = testcase_generator.generate(
+                input_requirement,
+                scenario,
+                api_spec=api_spec_data
+            )
 
-        testcases.append(testcase)
+            testcases.append(testcase)
 
-    return {
-        "testcases": testcases
-    }
+    return {"testcases": testcases}
 
 
 # ==========================================================
@@ -372,46 +364,56 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
         has_warning = False
 
 
-        for scenario in scenarios:
-            testcase = None
-            validation_result = None
+        with SessionLocal() as db:   
 
-            api_spec_data = _get_api_spec_data(
-                    session_id,
+            for scenario in scenarios:
+                testcase = None
+                validation_result = None
+
+        
+                api_id = _resolve_api_id(
+                    db,
+                    UUID(session_id),
                     state.get("source_chunk_ids", []),
-                    [scenario]
+                    [scenario],
                 )
 
-            for attempt in range(MAX_STREAM_RETRIES + 1):
-                testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
-                validation_result = validator.validate(testcase)
+                scenario.api_id = api_id
 
-                if validation_result.get("valid", False):
-                    break
+                print("SCENARIO:", scenario.title, "API_ID:", scenario.api_id)
+
+                api_spec_data = _get_api_spec_data_by_id(db, api_id)
+
+                for attempt in range(MAX_STREAM_RETRIES + 1):
+                    testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
+                    validation_result = validator.validate(testcase)
+
+                    if validation_result.get("valid", False):
+                        break
             
-            if not validation_result.get("valid", False):
-                has_warning = True
+                if not validation_result.get("valid", False):
+                    has_warning = True
 
-            testcases.append(testcase)
+                testcases.append(testcase)
 
-            validation_results.append(
-                {
-                    "testcase_id": testcase.testcase_id,
-                    "expected_result_testable": validation_result.get("expected_result_testable", False),
-                    "steps_executable": validation_result.get("steps_executable", False),
-                    "input_valid": validation_result.get("input_valid", False),
-                    "status_valid": validation_result.get("status_valid", False),
-                    "score": validation_result.get("score"),
-                    "decision": validation_result.get("decision", "FAIL"),
-                    "issues": validation_result.get("issues"),
-                }
-            )
+                validation_results.append(
+                    {
+                        "testcase_id": testcase.testcase_id,
+                        "expected_result_testable": validation_result.get("expected_result_testable", False),
+                        "steps_executable": validation_result.get("steps_executable", False),
+                        "input_valid": validation_result.get("input_valid", False),
+                        "status_valid": validation_result.get("status_valid", False),
+                        "score": validation_result.get("score"),
+                        "decision": validation_result.get("decision", "FAIL"),
+                        "issues": validation_result.get("issues"),
+                    }
+                )
 
-            tc_data = (
-                testcase.model_dump() if hasattr(testcase, "model_dump")
-                else (testcase.__dict__ if hasattr(testcase, "__dict__") else testcase)
-            )
-            yield {"type": "testcase", "data": {"testcase": tc_data}}
+                tc_data = (
+                    testcase.model_dump() if hasattr(testcase, "model_dump")
+                    else (testcase.__dict__ if hasattr(testcase, "__dict__") else testcase)
+                )
+                yield {"type": "testcase", "data": {"testcase": tc_data}}
 
         state["testcases"] = testcases
         state["validation_results"] = validation_results
