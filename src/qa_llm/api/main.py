@@ -163,16 +163,16 @@ async def upload_files(
                         api_specs=file_api_specs,
                     )
 
+                embedding_results = embedder.encode(file_chunks)
+                vectors = [r["embedding"] for r in embedding_results]
+
+                store.add(
+                    file_chunks,
+                    vectors,
+                    session_id=str(session_id),
+                )
+
                 db.commit()
-
-            embedding_results = embedder.encode(file_chunks)
-            vectors = [r["embedding"] for r in embedding_results]
-
-            store.add(
-                file_chunks,
-                vectors,
-                session_id=str(session_id),
-            )
 
             with SessionLocal() as db:
                 DocumentRepository(db).update_status(
