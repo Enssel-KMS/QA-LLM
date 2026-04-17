@@ -6,7 +6,7 @@ from langgraph.graph import StateGraph, END
 from qa_llm.core.generator.scenario_generator import ScenarioGenerator
 from qa_llm.core.generator.testcase_generator import TestCaseGenerator
 from qa_llm.core.validator.testcase_validator import TestCaseValidator
-from qa_llm.core.repository.testcase_repository import TestCaseRepository
+from qa_llm.core.repository.testcase_repository import TestCaseRepository, _resolve_api_id
 
 from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.schemas.domain.testcases import TestCase
@@ -22,7 +22,34 @@ from qa_llm.db.repositories.chunk_repository import ChunkRepository
 
 from qa_llm.db.models import ChunkORM
 
+from qa_llm.db.models import ApiSpecORM
 
+
+def _get_api_spec_data(session_id: str, source_chunk_ids: list, scenarios: list):
+
+    with SessionLocal() as db:
+
+        api_id = _resolve_api_id(
+            db,
+            UUID(session_id),
+            source_chunk_ids,
+            scenarios
+        )
+
+        if not api_id:
+            return None
+
+        spec = db.query(ApiSpecORM).filter(ApiSpecORM.api_id == api_id).first()
+
+        if not spec:
+            return None
+
+        return {
+            "endpoint": spec.endpoint,
+            "method": spec.method,
+            "headers": spec.headers,
+            "request_example": spec.request_example,
+        }
 
 # ==========================================================
 # STATE
@@ -171,11 +198,18 @@ def testcase_node(state: QAState):
 
     testcases = []
 
+    api_spec_data = _get_api_spec_data(
+        state["session_id"],
+        state.get("source_chunk_ids", []),
+        scenarios
+    )
+
     for scenario in scenarios:
 
         testcase = testcase_generator.generate(
             input_requirement,
             scenario,
+            api_spec=api_spec_data
         )
 
         testcases.append(testcase)
@@ -335,12 +369,18 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
         validation_results = []
         has_warning = False
 
+        api_spec_data = _get_api_spec_data(
+            session_id,
+            state.get("source_chunk_ids", []),
+            scenarios
+        )
+
         for scenario in scenarios:
             testcase = None
             validation_result = None
 
             for attempt in range(MAX_STREAM_RETRIES + 1):
-                testcase = testcase_generator.generate(input_requirement, scenario)
+                testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
                 validation_result = validator.validate(testcase)
 
                 if validation_result.get("valid", False):

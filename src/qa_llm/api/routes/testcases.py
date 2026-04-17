@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, List, Optional
@@ -24,16 +23,6 @@ def _to_float(value):
     return value
 
 
-def _parse_request_example(raw: str | None) -> dict | None:
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else None
-    except (json.JSONDecodeError, TypeError):
-        return None
-
-
 def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None, api_spec: ApiSpecORM | None = None) -> dict:
     return {
         "testcase_id": tc.testcase_id,
@@ -42,8 +31,8 @@ def _serialize_testcase(tc: TestCaseORM, requirement_id: str | None, api_spec: A
         "feature": tc.feature,
         "title": tc.title,
         "description": tc.description,
-        "input_data": _parse_request_example(api_spec.request_example) if api_spec else None,
-        "expected_status": api_spec.expected_status if api_spec else None,
+        "input_data": tc.input_data,
+        "expected_status": tc.expected_status,
         "test_steps": tc.test_steps,
         "expected_result": tc.expected_result,
         "review_status": tc.review_status,

@@ -9,17 +9,18 @@ from qa_llm.core.schemas.domain.scenarios import Scenario
 class TestCaseGenerator:
     def __init__(self):
         self.client = llm_client
-        self.prompt_template = self._load_prompt_template()
+        self.base_prompt = self._load_prompt("testcase_prompt.txt")
+        self.api_prompt = self._load_prompt("testcase_with_api_prompt.txt")
 
     # --------------------------------------------------
     # Prompt Template 로드
     # --------------------------------------------------
-    def _load_prompt_template(self) -> str:
+    def _load_prompt(self, filename: str) -> str:
         prompt_path = os.path.join(
             os.path.dirname(__file__),
             "..",
             "prompts",
-            "testcase_prompt.txt",
+            filename,
         )
 
         prompt_path = os.path.abspath(prompt_path)
@@ -34,6 +35,7 @@ class TestCaseGenerator:
         self,
         requirement: str,
         scenario: Scenario,
+        api_spec: dict | None = None,
         timeout: int = 120,
         num_predict: int | None = None,
     ) -> TestCase:
@@ -44,8 +46,28 @@ class TestCaseGenerator:
         테스트 관점: {scenario.test_perspective or ""}
         """
 
+        api_spec_context = ""
+        if api_spec:
+            headers_raw = api_spec.get("headers") or ""
+            request_example_raw = api_spec.get("request_example") or ""
+            api_spec_context = (
+                f"엔드포인트: {api_spec.get('endpoint')}\n"
+                f"메서드: {api_spec.get('method')}\n"
+                f"헤더: {headers_raw}\n"
+                f"요청 예시: {request_example_raw}"
+            )
+        
+        if api_spec:
+            prompt_template = self.api_prompt
+        else:
+            prompt_template = self.base_prompt
+
+
         prompt = (
-            self.prompt_template.replace("{requirement}", requirement).replace("{scenario}", scenario_text)
+            prompt_template
+            .replace("{requirement}", requirement)
+            .replace("{scenario}", scenario_text)
+            .replace("{api_spec_context}", api_spec_context)
         )
 
         response = self.client.generate(
@@ -71,7 +93,8 @@ class TestCaseGenerator:
         data.setdefault("expected_result", [])
 
         data.pop("id", None)
-        data.pop("test_data", None)  # 구 프롬프트 필드 제거
+        data.pop("test_data", None)   # 구 프롬프트 필드 제거
+        data.pop("precondition", None)  # TestCase 스키마에 없는 필드 제거
 
         # steps 정규화
         if isinstance(data.get("test_steps"), str):
@@ -87,9 +110,28 @@ class TestCaseGenerator:
 
         data["expected_result"] = self._normalize_expected_result(data.get("expected_result"))
 
-        # input_data, expected_status는 api_spec에서 가져오므로 LLM 출력 무시
-        data["input_data"] = None
-        data["expected_status"] = None
+
+        if api_spec:
+
+            if "input_data" not in data:
+                print("input_data missing")
+
+            if "expected_status" not in data:
+                print("expected_status missing")
+
+            input_data = data.get("input_data")
+            expected_status = data.get("expected_status")
+
+            if not isinstance(input_data, dict):
+                print("input_data invalid → None")
+                input_data = None
+
+            if not isinstance(expected_status, int):
+                print("expected_status invalid → None")
+                expected_status = None
+
+            data["input_data"] = input_data
+            data["expected_status"] = expected_status
 
         try:
             testcase = TestCase(
