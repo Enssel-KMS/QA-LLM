@@ -48,10 +48,11 @@ def _build_result(
         HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
         for endpoint, methods in paths.items():
+            if not isinstance(methods, dict):
+                continue
 
             path_parameters = []
-            if isinstance(methods, dict):
-                path_parameters = methods.get("parameters", [])
+            path_parameters = methods.get("parameters", [])
 
             for method, spec in methods.items():
 
