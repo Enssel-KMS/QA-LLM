@@ -26,9 +26,10 @@ async function request(url, options = {}) {
 }
 
 
-export async function uploadFiles(sessionId, files) {
+export async function uploadFiles(sessionId, files, isRag = true) {
   const formData = new FormData();
   formData.append("session_id", sessionId);
+  formData.append("is_rag", String(isRag));
   files.forEach((file) => formData.append("files", file));
 
   const res = await fetch(`${API_BASE_URL}/api/qa/files/upload`, {

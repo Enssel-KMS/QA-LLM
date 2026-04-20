@@ -303,7 +303,7 @@ export default function GeneratePage() {
 
     if (newFiles.length > 0 && activeSessionId) {
       try {
-        await uploadFiles(activeSessionId, newFiles);
+        await uploadFiles(activeSessionId, newFiles, false);
       } catch (err) {
         console.error("파일 업로드 실패:", err);
       }
@@ -322,7 +322,7 @@ export default function GeneratePage() {
 
     try {
       if (specFiles.length > 0) {
-        await uploadFiles(activeSessionId, specFiles);
+        await uploadFiles(activeSessionId, specFiles, false);
       }
       if (text) {
         await uploadTextContext(activeSessionId, text);

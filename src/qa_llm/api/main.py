@@ -86,6 +86,7 @@ def reset_requirement(session_id: UUID):
 async def upload_files(
     session_id: UUID = Form(...),
     files: List[UploadFile] = File(...),
+    is_rag: bool = Form(True),
 ):
     _ensure_session_exists(session_id)
 
@@ -175,11 +176,17 @@ async def upload_files(
                 db.commit()
 
             with SessionLocal() as db:
-                DocumentRepository(db).update_status(
+                repo = DocumentRepository(db)
+                repo.update_status(
                     session_id=session_id,
                     document_id=document_id,
                     upload_status="ready",
                 )
+                if not is_rag:
+                    repo.soft_delete(
+                        session_id=session_id,
+                        document_id=document_id,
+                    )
                 db.commit()
 
             uploaded_document_ids.append(str(document_id))
