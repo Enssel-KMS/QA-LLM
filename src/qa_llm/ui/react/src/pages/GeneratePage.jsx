@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -202,6 +202,8 @@ export default function GeneratePage() {
   const [messages, setMessages]   = useState(savedConv.messages || []);
   const [processResult, setProcessResult] = useState(savedConv.processResult ?? null);
   const [isGenerating, setIsGenerating]   = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showApiModal, setShowApiModal]     = useState(false);
   const [requirementList, setRequirementList] = useState(savedConv.requirementList || []);
@@ -248,6 +250,31 @@ export default function GeneratePage() {
     setMessages(conv.messages || []);
     setRequirementList(conv.requirementList || []);
     setProcessResult(conv.processResult ?? null);
+
+    if (!activeSessionId) return;
+
+    let alive = true;
+    setIsMessagesLoading(true);
+    fetchSessionMessages(activeSessionId, 100)
+      .then((data) => {
+        if (!alive) return;
+        const rows = Array.isArray(data?.messages) ? data.messages : [];
+        if (rows.length === 0) return;
+        setMessages(
+          rows.map((row) => ({
+            role: row.role,
+            content: row.content,
+          }))
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setIsMessagesLoading(false);
+      });
+
+    return () => {
+      alive = false;
+    };
 
   }, [activeSessionId]);
 
@@ -320,9 +347,11 @@ export default function GeneratePage() {
 
   // 전송 버튼 
   const handleSend = async () => {
-    if (!requirement.trim()) return;
+    if (!requirement.trim() || isSending) return;
 
     const reqText = requirement;
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setIsSending(true);
     setRequirement("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
@@ -332,6 +361,7 @@ export default function GeneratePage() {
       {
         role: "assistant",
         loading: true,
+        requestId,
       },
     ]);
       try {
@@ -345,29 +375,40 @@ export default function GeneratePage() {
       });
 
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.detail || `HTTP ${res.status}`);
+      }
 
       if (data.requirement) {
         setRequirementList((prev) => [...prev, data.requirement]);
       }
 
       setMessages((prev) => {
-        const newMessages = [...prev];
-        newMessages[newMessages.length - 1] = {
-          role: "assistant",
-          content: data.answer,
-        };
-        return newMessages;
+        return prev.map((msg) => {
+          if (msg.role === "assistant" && msg.loading && msg.requestId === requestId) {
+            return {
+              role: "assistant",
+              content: data.answer,
+            };
+          }
+          return msg;
+        });
       });
 
-    } catch (err) {
+    } catch {
       setMessages((prev) => {
-        const newMessages = [...prev];
-        newMessages[newMessages.length - 1] = {
-          role: "assistant",
-          error: "요청 실패: 서버 확인 필요",
-        };
-        return newMessages;
+        return prev.map((msg) => {
+          if (msg.role === "assistant" && msg.loading && msg.requestId === requestId) {
+            return {
+              role: "assistant",
+              error: "요청 실패: 서버 확인 필요",
+            };
+          }
+          return msg;
+        });
       });
+  } finally {
+      setIsSending(false);
   }
 };
 
@@ -494,6 +535,9 @@ export default function GeneratePage() {
                 display: "flex", flexDirection: "column", alignItems: "center",
                 padding: isMobile ? "32px 12px 24px" : "40px 24px 24px",
               }}>
+                {isMessagesLoading && (
+                  <p style={{ margin: "0 0 12px", fontSize: 13, color: "#9ca3af" }}>대화 내역 불러오는 중...</p>
+                )}
                 {/* AI 어시스턴트 카드 */}
                 <div style={{
                   width: "100%", maxWidth: 720,
@@ -658,6 +702,7 @@ export default function GeneratePage() {
                 onChange={(e) => setRequirement(e.target.value)}
                 onKeyDown={handleKeyDown}
                 onInput={handleTextareaInput}
+                disabled={isSending}
                 placeholder="요구사항을 입력하세요..."
                 rows={1}
                 style={{
@@ -676,16 +721,17 @@ export default function GeneratePage() {
                 <div ref={attachBtnRef} style={{ position: "relative" }}>
                   <button
                     onClick={() => setShowAttachMenu((v) => !v)}
+                    disabled={isSending}
                     title="첨부"
                     style={{
                       background: "none", border: "1px solid #e5e7eb", borderRadius: 8,
-                      padding: "6px 10px", cursor: "pointer", color: "#6b7280",
+                      padding: "6px 10px", cursor: isSending ? "default" : "pointer",
                       display: "flex", alignItems: "center", transition: "all 0.15s",
-                      borderColor: showAttachMenu ? "#3b82f6" : "#e5e7eb",
-                      color: showAttachMenu ? "#3b82f6" : "#6b7280",
+                      borderColor: isSending ? "#e5e7eb" : (showAttachMenu ? "#3b82f6" : "#e5e7eb"),
+                      color: isSending ? "#d1d5db" : (showAttachMenu ? "#3b82f6" : "#6b7280"),
                     }}
-                    onMouseEnter={(e) => { if (!showAttachMenu) { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}}
-                    onMouseLeave={(e) => { if (!showAttachMenu) { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#6b7280"; }}}
+                    onMouseEnter={(e) => { if (!isSending && !showAttachMenu) { e.currentTarget.style.borderColor = "#3b82f6"; e.currentTarget.style.color = "#3b82f6"; }}}
+                    onMouseLeave={(e) => { if (!isSending && !showAttachMenu) { e.currentTarget.style.borderColor = "#e5e7eb"; e.currentTarget.style.color = "#6b7280"; }}}
                   >
                     <UploadIcon />
                   </button>
@@ -745,18 +791,27 @@ export default function GeneratePage() {
                 />
                 <button
                   onClick={handleSend}
-                  disabled={!requirement.trim()}
+                  disabled={!requirement.trim() || isSending}
                   style={{
-                    background: requirement.trim() ? "#3b82f6" : "#e5e7eb",
+                    background: requirement.trim() && !isSending ? "#3b82f6" : "#e5e7eb",
                     border: "none", borderRadius: 8, padding: "8px 12px",
-                    cursor: requirement.trim() ? "pointer" : "default",
-                    color: requirement.trim() ? "#fff" : "#9ca3af",
+                    cursor: requirement.trim() && !isSending ? "pointer" : "default",
+                    color: requirement.trim() && !isSending ? "#fff" : "#9ca3af",
                     display: "flex", alignItems: "center", transition: "background 0.15s",
                   }}
                 >
-                  <SendIcon />
+                  {isSending ? (
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>전송 중...</span>
+                  ) : (
+                    <SendIcon />
+                  )}
                 </button>
               </div>
+              {isSending && (
+                <div style={{ padding: "0 12px 10px", fontSize: 12, color: "#6b7280" }}>
+                  답변 생성 중입니다. 잠시만 기다려주세요.
+                </div>
+              )}
             </div>
             {!isMobile && (
               <div style={{ textAlign: "center", fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
