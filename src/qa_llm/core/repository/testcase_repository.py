@@ -24,15 +24,7 @@ def _resolve_api_id(
     source_chunk_ids: list[str],
     scenarios: list[Scenario],
 ) -> int | None:
-    """
-    API 명세를 시나리오에 연결할 api_id를 찾는다.
 
-    모든 후보 청크를 수집한 뒤, 아래 점수로 최적 spec을 선택한다.
-    - chunk_text 단어 겹침 점수 (한국어 텍스트 매칭)
-    - path 단어 겹침 점수
-    - 출처 우선순위: source_chunk (+200) > 동일 문서 (+100) > 전체 세션 (+0)
-    불명확하면 연결하지 않고 None 반환
-    """
     uuid_ids: list[UUID] = []
     if source_chunk_ids:
         try:
