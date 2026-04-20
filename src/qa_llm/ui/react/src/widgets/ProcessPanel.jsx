@@ -173,18 +173,22 @@ export default function ProcessPanel({ messages, processResult, isGenerating, on
 
   const isDone = processResult?.done;
   const hasError = !!processResult?.error;
+  const hasWarning = processResult?.hasWarning;
+  const warningMessage = processResult?.warningMessage;
 
   const status =
-    isGenerating          ? "loading"
-    : hasError            ? "error"
-    : isDone              ? "done"
-    :                       "idle";
+    isGenerating             ? "loading"
+    : hasError               ? "error"
+    : isDone && hasWarning   ? "done_warning"
+    : isDone                 ? "done"
+    :                          "idle";
 
   const statusConfig = {
-    idle:    { label: "대기 중",    bg: "#f3f4f6", color: "#6b7280", icon: null },
-    loading: { label: "생성 중...", bg: "#eff6ff", color: "#2563eb", icon: <SpinnerIcon size={16} /> },
-    done:    { label: "생성 완료",  bg: "#d1fae5", color: "#065f46", icon: <CheckCircleIcon /> },
-    error:   { label: "생성 실패",  bg: "#fee2e2", color: "#dc2626", icon: null },
+    idle:         { label: "대기 중",          bg: "#f3f4f6", color: "#6b7280", icon: null },
+    loading:      { label: "생성 중...",        bg: "#eff6ff", color: "#2563eb", icon: <SpinnerIcon size={16} /> },
+    done:         { label: "생성 완료",         bg: "#d1fae5", color: "#065f46", icon: <CheckCircleIcon /> },
+    done_warning: { label: "생성 완료 (검토 필요)", bg: "#fef3c7", color: "#d97706", icon: <CheckCircleIcon /> },
+    error:        { label: "생성 실패",         bg: "#fee2e2", color: "#dc2626", icon: null },
   };
   const sc = statusConfig[status];
 
@@ -369,6 +373,17 @@ export default function ProcessPanel({ messages, processResult, isGenerating, on
               border: "1px solid #fecaca", borderRadius: 8, padding: "10px 14px",
             }}>
               {processResult.error}
+            </div>
+          )}
+
+          {/* 검증 경고 */}
+          {isDone && hasWarning && warningMessage && (
+            <div style={{
+              fontSize: 12, color: "#92400e", background: "#fef3c7",
+              border: "1px solid #fcd34d", borderRadius: 8, padding: "10px 14px",
+              lineHeight: 1.6,
+            }}>
+              ⚠️ {warningMessage}
             </div>
           )}
         </div>

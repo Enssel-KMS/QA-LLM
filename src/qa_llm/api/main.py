@@ -30,7 +30,7 @@ from qa_llm.rag.document_loader import DocumentLoader
 from qa_llm.rag.chunker import Chunker
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
-from qa_llm.rag.api_spec_loader import load_api_spec
+from qa_llm.rag.api_spec_loader import load_api_spec_bytes
 from qa_llm.rag.schemas import LoadedDocument
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
 from qa_llm.db.repositories.api_spec_repository import ApiSpecRepository
@@ -52,9 +52,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PROJECT_DATA_DIR = Path("project_data")
-UPLOAD_ROOT_DIR = PROJECT_DATA_DIR / "uploads"
-UPLOAD_ROOT_DIR.mkdir(parents=True, exist_ok=True)
 
 app.include_router(health_router)
 app.include_router(profiles_router)
@@ -97,33 +94,22 @@ async def upload_files(
     embedder = Embedder()
     store = VectorStore()
 
-    session_upload_dir = UPLOAD_ROOT_DIR / str(session_id) / "original"
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
-
-    saved_files = []
+    uploaded_document_ids = []
+    total_chunk_count = 0
 
     for file in files:
-        file_path = session_upload_dir / file.filename
-
-        with open(file_path, "wb") as f:
-            f.write(await file.read())
-
-        saved_files.append(str(file_path.resolve()))
-
-
-    all_chunks = []
-    all_api_specs = []
-    ready_document_ids: list[UUID] = []
-
-    for path in saved_files:
-        suffix = Path(path).suffix.lower()
+        content = await file.read()
+        filename = file.filename
+        suffix = Path(filename).suffix.lower()
+        virtual_path = f"uploads/{session_id}/{filename}"
         document_id: UUID | None = None
+
         try:
             with SessionLocal() as db:
                 document_row = DocumentRepository(db).upsert(
                     session_id=session_id,
-                    file_name=Path(path).name,
-                    file_path=str(Path(path).resolve()),
+                    file_name=filename,
+                    file_path=virtual_path,
                     file_type=suffix.lstrip("."),
                     file_hash=None,
                     upload_status="processing",
@@ -132,105 +118,92 @@ async def upload_files(
                 db.commit()
                 document_id = document_row.document_id
 
+            if document_id is None:
+                raise ValueError("document_id 생성 실패")
+
             if suffix in (".json", ".yaml", ".yml"):
-                print(f"[upload] API spec loading: {path}")
-                result = load_api_spec(path, session_id)
+                result = load_api_spec_bytes(content, filename, session_id)
                 file_chunks = result["chunks"]
-                all_api_specs.extend(result["api_specs"])
-                print(f"[upload] api_specs: {len(result['api_specs'])}, chunks: {len(file_chunks)}")
+                file_api_specs = result["api_specs"]
             else:
-                print(f"[upload] loading: {path}")
-                docs = loader.load(path)
-                print(f"[upload] docs loaded: {len(docs)}")
+                docs = loader.load_bytes(content, filename)
                 file_chunks = chunker.split(docs)
-                print(f"[upload] chunks: {len(file_chunks)}")
+                file_api_specs = []
 
             if not file_chunks:
-                print(f"[upload] 청크 없음, 건너뜀: {path}")
-                if document_id is not None:
-                    with SessionLocal() as db:
-                        DocumentRepository(db).update_status(
-                            session_id=session_id,
-                            document_id=document_id,
-                            upload_status="failed",
-                        )
-                        db.commit()
-                continue
-
-            file_hash = file_chunks[0].file_hash
-            if document_id is not None:
                 with SessionLocal() as db:
-                    DocumentRepository(db).upsert(
-                        session_id=session_id,
-                        file_name=Path(path).name,
-                        file_path=str(Path(path).resolve()),
-                        file_type=suffix.lstrip("."),
-                        file_hash=file_hash,
-                        upload_status="processing",
-                        ai_enabled=True,
-                    )
-                    db.commit()
-                for chunk in file_chunks:
-                    chunk.document_id = str(document_id)
-
-            embedding_results = embedder.encode(file_chunks)
-            vectors = [r["embedding"] for r in embedding_results]
-            store.add(file_chunks, vectors, session_id=str(session_id))
-            all_chunks.extend(file_chunks)
-            if document_id is not None:
-                ready_document_ids.append(document_id)
-        except Exception as e:
-            failed_doc_ids = set(ready_document_ids)
-            if document_id is not None:
-                failed_doc_ids.add(document_id)
-            if failed_doc_ids:
-                with SessionLocal() as db:
-                    doc_repo = DocumentRepository(db)
-                    for failed_id in failed_doc_ids:
-                        doc_repo.update_status(
-                            session_id=session_id,
-                            document_id=failed_id,
-                            upload_status="failed",
-                        )
-                    db.commit()
-            print(f"[upload] 처리 실패 {path}: {e}")
-            raise HTTPException(status_code=500, detail=f"파일 처리 실패 ({Path(path).name}): {e}")
-
-    try:
-        with SessionLocal() as db:
-            chunk_repo = ChunkRepository(db)
-            for document_id in set(ready_document_ids):
-                chunk_repo.delete_by_document_id(session_id=session_id, document_id=document_id)
-            chunk_repo.upsert_many(session_id=session_id, chunks=all_chunks)
-            if all_api_specs:
-                ApiSpecRepository(db).upsert_many(session_id=session_id, api_specs=all_api_specs)
-            doc_repo = DocumentRepository(db)
-            for document_id in ready_document_ids:
-                doc_repo.update_status(
-                    session_id=session_id,
-                    document_id=document_id,
-                    upload_status="ready",
-                )
-            db.commit()
-        print(f"[upload] DB 저장 완료: chunks={len(all_chunks)}, api_specs={len(all_api_specs)}")
-    except Exception as e:
-        if ready_document_ids:
-            with SessionLocal() as db:
-                doc_repo = DocumentRepository(db)
-                for document_id in ready_document_ids:
-                    doc_repo.update_status(
+                    DocumentRepository(db).update_status(
                         session_id=session_id,
                         document_id=document_id,
                         upload_status="failed",
                     )
+                    db.commit()
+                continue
+
+            for chunk in file_chunks:
+                chunk.document_id = str(document_id)
+                chunk.source_file_path = virtual_path
+
+            with SessionLocal() as db:
+                chunk_repo = ChunkRepository(db)
+
+                chunk_repo.delete_by_document_id(
+                    session_id=session_id,
+                    document_id=document_id,
+                )
+
+                chunk_repo.upsert_many(
+                    session_id=session_id,
+                    chunks=file_chunks,
+                )
+
+                if file_api_specs:
+                    ApiSpecRepository(db).upsert_many(
+                        session_id=session_id,
+                        api_specs=file_api_specs,
+                    )
+
+                embedding_results = embedder.encode(file_chunks)
+                vectors = [r["embedding"] for r in embedding_results]
+
+                store.add(
+                    file_chunks,
+                    vectors,
+                    session_id=str(session_id),
+                )
+
                 db.commit()
-        print(f"[upload] DB 저장 실패: {e}")
-        raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
+
+            with SessionLocal() as db:
+                DocumentRepository(db).update_status(
+                    session_id=session_id,
+                    document_id=document_id,
+                    upload_status="ready",
+                )
+                db.commit()
+
+            uploaded_document_ids.append(str(document_id))
+            total_chunk_count += len(file_chunks)
+
+        except Exception as e:
+            if document_id is not None:
+                with SessionLocal() as db:
+                    DocumentRepository(db).update_status(
+                        session_id=session_id,
+                        document_id=document_id,
+                        upload_status="failed",
+                    )
+                    db.commit()
+
+            raise HTTPException(
+                status_code=500,
+                detail=f"파일 처리 실패 ({filename}): {e}",
+            )
 
     return {
         "session_id": str(session_id),
-        "files": saved_files,
-        "chunk_count": len(all_chunks)
+        "document_ids": uploaded_document_ids,
+        "chunk_count": total_chunk_count,
     }
 
 
@@ -245,9 +218,8 @@ async def upload_text_context(
         raise HTTPException(status_code=400, detail="텍스트가 비어 있습니다.")
 
     text_hash = hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
-    virtual_path = str((UPLOAD_ROOT_DIR / str(session_id) / "original" / "text_input.txt").resolve())
-    session_upload_dir = UPLOAD_ROOT_DIR / str(session_id) / "original"
-    session_upload_dir.mkdir(parents=True, exist_ok=True)
+    virtual_path = f"uploads/{session_id}/text_input.txt"
+
     document_id: UUID | None = None
 
     try:
@@ -266,6 +238,9 @@ async def upload_text_context(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"문서 메타 저장 실패: {e}")
 
+    if document_id is None:
+        raise HTTPException(status_code=500, detail="문서 ID 생성 실패")
+
     doc = LoadedDocument(
         source_file_name="text_input",
         source_file_path=virtual_path,
@@ -278,32 +253,28 @@ async def upload_text_context(
     )
 
     chunks = Chunker().split([doc])
+
     if not chunks:
         raise HTTPException(status_code=400, detail="청크 생성 실패: 텍스트를 처리할 수 없습니다.")
-    if document_id is None:
-        raise HTTPException(status_code=500, detail="문서 ID 생성 실패")
+
     for chunk in chunks:
         chunk.document_id = str(document_id)
 
     try:
         with SessionLocal() as db:
-            DocumentRepository(db).upsert(
-                session_id=session_id,
-                file_name="text_input.txt",
-                file_path=virtual_path,
-                file_type="text",
-                file_hash=text_hash,
-                upload_status="processing",
-                ai_enabled=True,
-            )
-            db.commit()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"문서 메타 갱신 실패: {e}")
+            chunk_repo = ChunkRepository(db)
 
-    try:
-        embedding_results = Embedder().encode(chunks)
-        vectors = [r["embedding"] for r in embedding_results]
-        VectorStore().add(chunks, vectors, session_id=str(session_id))
+            chunk_repo.delete_by_document_id(
+                session_id=session_id,
+                document_id=document_id,
+            )
+
+            chunk_repo.upsert_many(
+                session_id=session_id,
+                chunks=chunks,
+            )
+
+            db.commit()
     except Exception as e:
         with SessionLocal() as db:
             DocumentRepository(db).update_status(
@@ -312,13 +283,33 @@ async def upload_text_context(
                 upload_status="failed",
             )
             db.commit()
-        raise HTTPException(status_code=500, detail=f"임베딩/벡터 저장 실패: {e}")
+
+        raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
+
 
     try:
+        embedding_results = Embedder().encode(chunks)
+        vectors = [r["embedding"] for r in embedding_results]
+
+        VectorStore().add(
+            chunks,
+            vectors,
+            session_id=str(session_id),
+        )
+    except Exception as e:
         with SessionLocal() as db:
-            chunk_repo = ChunkRepository(db)
-            chunk_repo.delete_by_document_id(session_id=session_id, document_id=document_id)
-            chunk_repo.upsert_many(session_id=session_id, chunks=chunks)
+            DocumentRepository(db).update_status(
+                session_id=session_id,
+                document_id=document_id,
+                upload_status="failed",
+            )
+            db.commit()
+
+        raise HTTPException(status_code=500, detail=f"임베딩/벡터 저장 실패: {e}")
+
+   
+    try:
+        with SessionLocal() as db:
             DocumentRepository(db).update_status(
                 session_id=session_id,
                 document_id=document_id,
@@ -326,14 +317,7 @@ async def upload_text_context(
             )
             db.commit()
     except Exception as e:
-        with SessionLocal() as db:
-            DocumentRepository(db).update_status(
-                session_id=session_id,
-                document_id=document_id,
-                upload_status="failed",
-            )
-            db.commit()
-        raise HTTPException(status_code=500, detail=f"DB 저장 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"상태 업데이트 실패: {e}")
 
     return {
         "session_id": str(session_id),

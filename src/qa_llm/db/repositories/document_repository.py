@@ -22,7 +22,7 @@ class DocumentRepository:
         upload_status: str = "uploaded",
         ai_enabled: bool = True,
     ) -> DocumentORM:
-        normalized_path = str(Path(file_path))
+        normalized_path = Path(file_path).as_posix()
 
         row = None
         if file_hash:

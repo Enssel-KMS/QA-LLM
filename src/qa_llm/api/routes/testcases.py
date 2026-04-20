@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
+from typing import Any, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +12,6 @@ from qa_llm.api.deps import ensure_session_exists
 from qa_llm.db.models import ChunkORM, ScenarioORM, TestCaseORM, TestCaseSourceORM, TestCaseValidationORM, ApiSpecORM
 from qa_llm.db.session import get_db
 from pydantic import BaseModel
-from typing import List
 
 
 router = APIRouter(tags=["testcases"])
@@ -256,3 +257,64 @@ def update_review_status(payload: ReviewUpdateRequest, db: Session = Depends(get
     db.commit()
 
     return {"message": "updated", "updated_count": len(rows)}
+
+
+class TestCaseUpdateRequest(BaseModel):
+    session_id: UUID
+    title: Optional[str] = None
+    description: Optional[str] = None
+    test_steps: Optional[List[Any]] = None
+    expected_result: Optional[List[str]] = None
+
+
+@router.put("/testcases/{testcase_id}")
+def update_testcase(testcase_id: str, payload: TestCaseUpdateRequest, db: Session = Depends(get_db)):
+    ensure_session_exists(db, payload.session_id)
+
+    tc = (
+        db.query(TestCaseORM)
+        .filter(
+            TestCaseORM.session_id == payload.session_id,
+            TestCaseORM.testcase_id == testcase_id,
+        )
+        .first()
+    )
+
+    if tc is None:
+        raise HTTPException(status_code=404, detail="Testcase not found")
+
+    if payload.title is not None:
+        tc.title = payload.title
+    if payload.description is not None:
+        tc.description = payload.description
+    if payload.test_steps is not None:
+        tc.test_steps = payload.test_steps
+    if payload.expected_result is not None:
+        tc.expected_result = payload.expected_result
+    tc.updated_at = datetime.utcnow()
+
+    db.commit()
+
+    return {"message": "updated", "testcase_id": testcase_id}
+
+
+@router.delete("/testcases/{testcase_id}")
+def delete_testcase(testcase_id: str, session_id: UUID, db: Session = Depends(get_db)):
+    ensure_session_exists(db, session_id)
+
+    tc = (
+        db.query(TestCaseORM)
+        .filter(
+            TestCaseORM.session_id == session_id,
+            TestCaseORM.testcase_id == testcase_id,
+        )
+        .first()
+    )
+
+    if tc is None:
+        raise HTTPException(status_code=404, detail="Testcase not found")
+
+    db.delete(tc)
+    db.commit()
+
+    return {"message": "deleted", "testcase_id": testcase_id}

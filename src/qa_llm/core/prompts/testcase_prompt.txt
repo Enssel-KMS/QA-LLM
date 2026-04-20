@@ -28,6 +28,7 @@
 - 요구사항이나 시나리오에 명시된 수치(예: 3회, 30분 등)를 임의로 변경하지 마십시오.
 
 
+
 Precondition 규칙 (필수):
 - 반드시 precondition 항목을 포함해야 합니다.
 - precondition에는 테스트 시작 전에 필요한 상태를 명확히 작성하십시오.
@@ -68,6 +69,5 @@ Expected Result 규칙:
     "단계 설명",
     "단계 설명"
   ],
-  "test_data": "필요한 입력 데이터",
-  "expected_result": "기대 결과"
+  "expected_result": ["검증 항목 1", "검증 항목 2"]
 }}

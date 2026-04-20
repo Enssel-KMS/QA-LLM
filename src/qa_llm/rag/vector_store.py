@@ -210,8 +210,12 @@ class VectorStore:
         return embedding_lists
 
     def _build_metadata(self, chunk: Chunk) -> dict:
+
+        if not chunk.document_id:
+            raise ValueError("document_id 없는 chunk는 저장할 수 없습니다")
+
         return {
-            "document_id": chunk.document_id or "",
+            "document_id": chunk.document_id,
             "source_file_name": chunk.source_file_name,
             "source_file_path": chunk.source_file_path,
             "source_file_type": chunk.source_file_type or "",

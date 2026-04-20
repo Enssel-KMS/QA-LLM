@@ -413,7 +413,12 @@ export default function GeneratePage() {
         } else if (event.type === "testcase") {
           setProcessResult((prev) => ({ ...prev, testcases: [...prev.testcases, event.data.testcase] }));
         } else if (event.type === "done") {
-          setProcessResult((prev) => ({ ...prev, done: true }));
+          setProcessResult((prev) => ({
+            ...prev,
+            done: true,
+            hasWarning: event.data?.has_warning ?? false,
+            warningMessage: event.data?.message ?? null,
+          }));
         } else if (event.type === "error") {
           setProcessResult((prev) => ({ ...prev, error: event.data.message }));
         }

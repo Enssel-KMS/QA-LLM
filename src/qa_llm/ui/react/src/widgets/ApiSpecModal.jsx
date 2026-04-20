@@ -21,7 +21,6 @@ function PlusIcon({ size = 18 }) {
 
 export default function ApiSpecModal({ onClose, onAdd }) {
   const [specFiles, setSpecFiles] = useState([]);
-  const [specText, setSpecText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -48,12 +47,12 @@ export default function ApiSpecModal({ onClose, onAdd }) {
   const removeFile = (idx) => setSpecFiles((prev) => prev.filter((_, i) => i !== idx));
 
   const handleAdd = () => {
-    if (specFiles.length === 0 && !specText.trim()) return;
-    onAdd({ files: specFiles, text: specText.trim() });
+    if (specFiles.length === 0) return;
+    onAdd({ files: specFiles, text: "" });
     onClose();
   };
 
-  const canAdd = specFiles.length > 0 || specText.trim();
+  const canAdd = specFiles.length > 0;
 
   return (
     <div
@@ -91,7 +90,7 @@ export default function ApiSpecModal({ onClose, onAdd }) {
         <div style={{ padding: "18px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
           {/* 설명 */}
           <p style={{ margin: 0, fontSize: 13, color: "#6b7280", lineHeight: 1.6 }}>
-            파일을 첨부하거나 API 명세를 붙여넣기하여 테스트할 API 스펙을 추가하세요.
+            파일을 첨부하여 테스트할 API 스펙을 추가하세요.
           </p>
 
           {/* 파일 드롭 영역 */}
@@ -124,12 +123,12 @@ export default function ApiSpecModal({ onClose, onAdd }) {
             <span style={{ fontSize: 13, color: isDragging ? "#3b82f6" : "#6b7280", fontWeight: 500 }}>
               API 명세 파일을 첨부하세요.
             </span>
-            <span style={{ fontSize: 11, color: "#9ca3af" }}>.yaml / .yml / .json / .txt 지원</span>
+            <span style={{ fontSize: 11, color: "#9ca3af" }}>.yaml / .yml / .json 지원</span>
           </div>
           <input
             ref={fileInputRef}
             type="file" multiple
-            accept=".yaml,.yml,.json,.txt"
+            accept=".yaml,.yml,.json"
             onChange={handleFileChange}
             style={{ display: "none" }}
           />
@@ -159,34 +158,6 @@ export default function ApiSpecModal({ onClose, onAdd }) {
             </div>
           )}
 
-          {/* 구분선 */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ flex: 1, height: 1, background: "#e5e7eb" }} />
-            <span style={{ fontSize: 12, color: "#9ca3af" }}>또는</span>
-            <div style={{ flex: 1, height: 1, background: "#e5e7eb" }} />
-          </div>
-
-          {/* 텍스트 입력 */}
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>텍스트로 직접 입력</div>
-            <textarea
-              value={specText}
-              onChange={(e) => setSpecText(e.target.value)}
-              placeholder={`{ "endpoint": "/api/login",\n  "method": "POST",\n  "request": { ... }`}
-              rows={5}
-              style={{
-                width: "100%", boxSizing: "border-box",
-                border: "1px solid #e5e7eb", borderRadius: 8,
-                padding: "10px 12px", fontSize: 12,
-                fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
-                color: "#374151", background: "#fafafa",
-                resize: "vertical", lineHeight: 1.6,
-                outline: "none", minHeight: 110,
-              }}
-              onFocus={(e) => { e.target.style.borderColor = "#3b82f6"; e.target.style.background = "#fff"; }}
-              onBlur={(e) => { e.target.style.borderColor = "#e5e7eb"; e.target.style.background = "#fafafa"; }}
-            />
-          </div>
         </div>
 
         {/* 푸터 */}
