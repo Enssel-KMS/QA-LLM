@@ -259,7 +259,6 @@ export default function GeneratePage() {
       .then((data) => {
         if (!alive) return;
         const rows = Array.isArray(data?.messages) ? data.messages : [];
-        if (rows.length === 0) return;
         setMessages(
           rows.map((row) => ({
             role: row.role,
