@@ -116,10 +116,10 @@ export async function fetchProfiles() {
 }
 
 
-export async function createProfile(name) {
+export async function createProfile(name, color) {
   return request("/api/profiles", {
     method: "POST",
-    body: JSON.stringify({ name }), 
+    body: JSON.stringify({ name, color }),
   });
 }
 
@@ -148,6 +148,13 @@ export async function deleteSession(sessionId) {
 export async function deleteProfile(profileId) {
   return request(`/api/profiles/${profileId}`, {
     method: "DELETE",
+  });
+}
+
+export async function updateProfile(profileId, name, color) {
+  return request(`/api/profiles/${profileId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name, color }),
   });
 }
 

@@ -66,6 +66,13 @@ export const useQaStore = create((set, get) => ({
           : state.activeSessionId,
     })),
 
+    renameSession: (sessionId, title) =>
+    set((state) => ({
+      sessions: state.sessions.map((s) =>
+        s.session_id === sessionId ? { ...s, title } : s
+      ),
+    })),
+
 
   setDocumentsForSession: (sessionId, docs) =>
     set((state) => ({
@@ -115,7 +122,7 @@ export const useQaStore = create((set, get) => ({
     try {
       set({ status: "loading" });
 
-      const res = await fetchTestcases(sessionId);
+      const res = await fetchTestcases(sessionId, "draft");
 
       set({
         testcases: res.testcases || [],

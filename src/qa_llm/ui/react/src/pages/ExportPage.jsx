@@ -190,9 +190,9 @@ function RequirementItem({ reqId, testcases, selectedIds, onToggleReq, onToggleT
 // ── 메인 ──────────────────────────────────────────────────
 export default function ExportPage() {
 
-  const { activeSessionId } = useQaStore(); 
+  const { activeSessionId, reviewedTestcases } = useQaStore();
 
-  const [rawTc, setRawTc] = useState([]); 
+  const [rawTc, setRawTc] = useState([]);
 
   useEffect(() => {
     async function loadTestcases() {
@@ -203,10 +203,23 @@ export default function ExportPage() {
 
       try {
         const res = await fetchTestcases(activeSessionId, "approved");
-        setRawTc(res.testcases || []);
+        const serverTcs = res.testcases || [];
+
+        if (reviewedTestcases.length > 0) {
+          const reviewedMap = new Map(reviewedTestcases.map((tc) => [tc.testcase_id, tc]));
+          const merged = serverTcs.map((tc) => reviewedMap.get(tc.testcase_id) || tc);
+          reviewedTestcases.forEach((tc) => {
+            if (!merged.find((m) => m.testcase_id === tc.testcase_id)) {
+              merged.push(tc);
+            }
+          });
+          setRawTc(merged);
+        } else {
+          setRawTc(serverTcs);
+        }
       } catch (err) {
         console.error("테스트케이스 조회 실패:", err);
-        setRawTc([]);
+        setRawTc(reviewedTestcases.length > 0 ? reviewedTestcases : []);
       }
     }
 
@@ -274,12 +287,14 @@ export default function ExportPage() {
     });
   };
 
+  const getExportFilename = () => "테스트케이스.xlsx";
+
   // XLSX 내보내기
   const exportToExcel = (tcList, filename = "testcases.xlsx") => {
     const headers = [
-      "요구사항 ID", "테스트케이스 ID", "제목", "기능", "시나리오",
-      "API 엔드포인트", "메서드", "요청 헤더", "입력 데이터",
-      "예상 상태코드", "테스트 단계", "예상 결과",
+      "Requirement ID", "TestCase ID", "Title", "Feature", "Scenario",
+      "API Endpoint", "Method", "Request Headers", "Input Data",
+      "Expected Status", "Test Steps", "Expected Result",
     ];
     const rows = tcList.map((tc) => [
       tc.requirement_id || "",
@@ -289,11 +304,25 @@ export default function ExportPage() {
       tc.description || "",
       tc.api_endpoint || "",
       tc.method || "",
-      tc.request_headers || "",
-      tc.input_data || "",
+      tc.request_headers ? (typeof tc.request_headers === "string" ? tc.request_headers : JSON.stringify(tc.request_headers)) : "",
+      tc.input_data ? (typeof tc.input_data === "string" ? tc.input_data : JSON.stringify(tc.input_data)) : "",
       tc.expected_status || "",
-      Array.isArray(tc.test_steps) ? tc.test_steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || JSON.stringify(s)}`).join(" | ") : "",
-      typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result || ""),
+      Array.isArray(tc.test_steps) ? tc.test_steps.map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.action || JSON.stringify(s)}`).join(" ") : "",
+      (() => {
+        const v = tc.expected_result;
+        if (Array.isArray(v)) return v.map((item) => `• ${item}`).join(" ");
+        if (typeof v === "string") {
+          const trimmed = v.trim();
+          if (trimmed.startsWith("[")) {
+            try {
+              const arr = JSON.parse(trimmed);
+              if (Array.isArray(arr)) return arr.map((item) => `• ${item}`).join(" ");
+            } catch {}
+          }
+          return v;
+        }
+        return JSON.stringify(v || "");
+      })(),
     ]);
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
     const wb = XLSX.utils.book_new();
@@ -492,7 +521,21 @@ export default function ExportPage() {
                       </td>
                       <td style={{ padding: "12px 14px", color: "#6b7280" }}>
                         <TruncatedCell
-                          text={typeof tc.expected_result === "string" ? tc.expected_result : JSON.stringify(tc.expected_result || "")}
+                          text={(() => {
+                            const v = tc.expected_result;
+                            if (Array.isArray(v)) return v.map((item) => `• ${item}`).join("  ");
+                            if (typeof v === "string") {
+                              const trimmed = v.trim();
+                              if (trimmed.startsWith("[")) {
+                                try {
+                                  const arr = JSON.parse(trimmed);
+                                  if (Array.isArray(arr)) return arr.map((item) => `• ${item}`).join("  ");
+                                } catch {}
+                              }
+                              return v;
+                            }
+                            return JSON.stringify(v || "");
+                          })()}
                           maxW={188}
                         />
                       </td>
@@ -515,7 +558,7 @@ export default function ExportPage() {
           </span>
           <button
             className="export-btn"
-            onClick={() => exportToExcel(selectedTcs, "testcases_export.xlsx")}
+            onClick={() => exportToExcel(selectedTcs, getExportFilename())}
             disabled={selectedTcs.length === 0}
             style={{
               display: "flex", alignItems: "center", gap: 8,

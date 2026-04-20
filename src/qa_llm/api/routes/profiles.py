@@ -17,6 +17,12 @@ router = APIRouter(tags=["profiles", "sessions"])
 
 class ProfileCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+    color: str | None = Field(default=None, max_length=20)
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    color: str | None = Field(default=None, max_length=20)
 
 
 class SessionCreateRequest(BaseModel):
@@ -36,6 +42,7 @@ def list_profiles(db: Session = Depends(get_db)) -> dict:
             {
                 "profile_id": str(row.profile_id),
                 "name": row.name,
+                "color": row.color,
                 "created_at": row.created_at,
                 "updated_at": row.updated_at,
             }
@@ -48,7 +55,7 @@ def list_profiles(db: Session = Depends(get_db)) -> dict:
 def create_profile(req: ProfileCreateRequest, db: Session = Depends(get_db)) -> dict:
     repo = ProfileRepository(db)
     try:
-        row = repo.create(name=req.name.strip())
+        row = repo.create(name=req.name.strip(), color=req.color)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -57,6 +64,27 @@ def create_profile(req: ProfileCreateRequest, db: Session = Depends(get_db)) -> 
     return {
         "profile_id": str(row.profile_id),
         "name": row.name,
+        "color": row.color,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+@router.patch("/profiles/{profile_id}")
+def update_profile(profile_id: UUID, req: ProfileUpdateRequest, db: Session = Depends(get_db)) -> dict:
+    repo = ProfileRepository(db)
+    try:
+        row = repo.update(profile_id=profile_id, name=req.name.strip(), color=req.color)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Profile name already exists")
+    if row is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    db.commit()
+    return {
+        "profile_id": str(row.profile_id),
+        "name": row.name,
+        "color": row.color,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
