@@ -2,17 +2,28 @@ import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQaStore } from "../../features/qa/store";
-import { fetchSessions, createSession, deleteSession, updateSessionTitle } from "../../features/qa/api";
+import { fetchSessions, createSession, deleteSession, updateSessionTitle, fetchProfiles } from "../../features/qa/api";
+
+const COLOR_PALETTE = [
+  "#EFA927", "#4CAF82", "#E0944A", "#378ADD",
+  "#D4537E", "#5C9A3E", "#7C6FE0", "#5A4FC8",
+  "#2E9E68", "#D85A30", "#8B5CF6", "#0EA5E9",
+];
 
 export default function Sidebar({ isMobile, onClose }) {
   const navigate = useNavigate();
-  const { sessions, activeSessionId, addSession, setSessions, setActiveSession, removeSession, renameSession, profile } = useQaStore();
+  const { sessions, activeSessionId, addSession, setSessions, setActiveSession, removeSession, renameSession, profile, setProfile } = useQaStore();
   const [hoveredId, setHoveredId] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState("");
   const menuRef = useRef(null);
+  const [profilePopupOpen, setProfilePopupOpen] = useState(false);
+  const [profiles, setProfiles] = useState([]);
+  const [popupPos, setPopupPos] = useState({ bottom: 0, left: 0, width: 0 });
+  const pillRef = useRef(null);
+  const popupRef = useRef(null);
   const renameInputRef = useRef(null);
 
   useEffect(() => {
@@ -27,6 +38,32 @@ export default function Sidebar({ isMobile, onClose }) {
       })
       .catch(() => {});
   }, [profile?.id]);
+
+  useEffect(() => {
+    fetchProfiles()
+      .then((data) => {
+        const withColor = (data.profiles || []).map((p, i) => ({
+          ...p,
+          color: COLOR_PALETTE[i % COLOR_PALETTE.length],
+        }));
+        setProfiles(withColor);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!profilePopupOpen) return;
+    const handler = (e) => {
+      if (
+        pillRef.current && !pillRef.current.contains(e.target) &&
+        popupRef.current && !popupRef.current.contains(e.target)
+      ) {
+        setProfilePopupOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [profilePopupOpen]);
 
   const handleNewSession = async () => {
     if (!profile?.id) return;
@@ -372,17 +409,153 @@ export default function Sidebar({ isMobile, onClose }) {
 
       {/* 상태 바 */}
       <div style={{
-        padding: "12px 16px 16px",
+        padding: "10px 12px 12px",
         borderTop: "1px solid #e5e7eb",
-        display: "flex",
-        alignItems: "center",
-        gap: "6px",
+        position: "relative",
       }}>
-        <div style={{
-          width: "6px", height: "6px", borderRadius: "50%",
-          backgroundColor: "#10b981", flexShrink: 0,
-        }} />
-        <span style={{ color: "#9ca3af", fontSize: "11px" }}>로컬 실행 중 • AI 엔진 활성</span>
+        {/* 프로필 pill */}
+        <div
+          ref={pillRef}
+          onClick={() => {
+            if (!profilePopupOpen) {
+              const rect = pillRef.current?.getBoundingClientRect();
+              if (rect) {
+                setPopupPos({
+                  bottom: window.innerHeight - rect.top + 6,
+                  left: rect.left,
+                  width: rect.width,
+                });
+              }
+            }
+            setProfilePopupOpen((prev) => !prev);
+          }}
+          style={{
+            display: "flex", alignItems: "center", gap: "8px",
+            padding: "6px 10px", borderRadius: "10px",
+            cursor: "pointer", userSelect: "none",
+            background: profilePopupOpen ? "#f3f4f6" : "transparent",
+            transition: "background 0.15s",
+          }}
+          onMouseEnter={(e) => { if (!profilePopupOpen) e.currentTarget.style.background = "#f9fafb"; }}
+          onMouseLeave={(e) => { if (!profilePopupOpen) e.currentTarget.style.background = "transparent"; }}
+        >
+          {/* 아바타 */}
+          <div style={{
+            width: "28px", height: "28px", borderRadius: "7px", flexShrink: 0,
+            background: "#fff", padding: "3px", boxSizing: "border-box",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.10)",
+          }}>
+            <div style={{
+              width: "100%", height: "100%", borderRadius: "4px",
+              background: profiles.find((p) => p.profile_id === profile?.id)?.color || "#7C6FE0",
+            }} />
+          </div>
+          {/* 이름 */}
+          <span style={{ flex: 1, fontSize: "13px", fontWeight: 500, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {profile?.name || "프로필"}
+          </span>
+          {/* 화살표 */}
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}>
+            <path d="M2 4.5L6 8.5L10 4.5" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+
+        {/* 팝업 */}
+        {profilePopupOpen && createPortal(
+          <div
+            ref={popupRef}
+            style={{
+              position: "fixed",
+              bottom: popupPos.bottom,
+              left: popupPos.left,
+              width: Math.max(popupPos.width, 200),
+              background: "#fff",
+              borderRadius: "12px",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.14)",
+              border: "1px solid #e5e7eb",
+              zIndex: 1000,
+              overflow: "hidden",
+              fontFamily: "'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif",
+            }}
+          >
+            {/* 헤더 */}
+            <div style={{ padding: "10px 14px 8px", fontSize: "11px", fontWeight: 600, color: "#9ca3af", letterSpacing: "0.05em" }}>
+              프로필 전환
+            </div>
+
+            {/* 프로필 목록 */}
+            <div style={{ maxHeight: "200px", overflowY: "auto" }}>
+              {profiles.map((p) => {
+                const isCurrent = p.profile_id === profile?.id;
+                return (
+                  <div
+                    key={p.profile_id}
+                    onClick={() => {
+                      if (!isCurrent) {
+                        setProfile({ id: p.profile_id, name: p.name });
+                      }
+                      setProfilePopupOpen(false);
+                    }}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "10px",
+                      padding: "8px 14px", cursor: "pointer",
+                      background: isCurrent ? "#f5f3ff" : "transparent",
+                      transition: "background 0.1s",
+                    }}
+                    onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "#f9fafb"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = isCurrent ? "#f5f3ff" : "transparent"; }}
+                  >
+                    <div style={{
+                      width: "26px", height: "26px", borderRadius: "7px", flexShrink: 0,
+                      background: "#fff", padding: "3px", boxSizing: "border-box",
+                      boxShadow: isCurrent
+                        ? "0 0 0 1.5px #7C6FE0, 0 1px 4px rgba(124,111,224,0.15)"
+                        : "0 1px 4px rgba(0,0,0,0.10)",
+                    }}>
+                      <div style={{
+                        width: "100%", height: "100%", borderRadius: "4px",
+                        background: p.color,
+                      }} />
+                    </div>
+                    <span style={{ flex: 1, fontSize: "13px", color: isCurrent ? "#7C6FE0" : "#374151", fontWeight: isCurrent ? 600 : 400 }}>
+                      {p.name}
+                    </span>
+                    {isCurrent && (
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                        <path d="M2.5 7L5.5 10L11.5 4" stroke="#7C6FE0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 구분선 */}
+            <div style={{ height: "1px", background: "#e5e7eb", margin: "4px 0" }} />
+
+            {/* 프로필 화면으로 */}
+            <div
+              onClick={() => {
+                setProfilePopupOpen(false);
+                setProfile(null);
+                navigate("/");
+              }}
+              style={{
+                display: "flex", alignItems: "center", gap: "8px",
+                padding: "9px 14px", cursor: "pointer",
+                transition: "background 0.1s",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "#f9fafb"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M9 2L3 7L9 12" stroke="#6b7280" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span style={{ fontSize: "13px", color: "#6b7280" }}>프로필 화면으로</span>
+            </div>
+          </div>,
+          document.body
+        )}
       </div>
     </div>
   );
