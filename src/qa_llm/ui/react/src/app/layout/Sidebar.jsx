@@ -13,6 +13,7 @@ const COLOR_PALETTE = [
 export default function Sidebar({ isMobile, onClose }) {
   const navigate = useNavigate();
   const { sessions, activeSessionId, addSession, setSessions, setActiveSession, removeSession, renameSession, profile, setProfile } = useQaStore();
+  const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [hoveredId, setHoveredId] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -28,15 +29,30 @@ export default function Sidebar({ isMobile, onClose }) {
 
   useEffect(() => {
     if (!profile?.id) return;
+    let alive = true;
+
     fetchSessions(profile.id)
-      .then((data) => {
+      .then(async (data) => {
+        if (!alive) return;
         const list = data.sessions || [];
+        if (list.length === 0) {
+          const created = await createSession(profile.id, "새 작업");
+          if (!alive) return;
+          setSessions([created]);
+          setActiveSession(created.session_id);
+          return;
+        }
+
         setSessions(list);
-        if (!activeSessionId && list.length > 0) {
+        if (!activeSessionId) {
           setActiveSession(list[0].session_id);
         }
       })
       .catch(() => {});
+
+    return () => {
+      alive = false;
+    };
   }, [profile?.id]);
 
   useEffect(() => {
@@ -66,15 +82,18 @@ export default function Sidebar({ isMobile, onClose }) {
   }, [profilePopupOpen]);
 
   const handleNewSession = async () => {
-    if (!profile?.id) return;
+    if (!profile?.id || isCreatingSession) return;
     const alreadyNew = sessions.some((s) => s.title === "새 작업");
     if (alreadyNew) return;
     try {
+      setIsCreatingSession(true);
       const newSession = await createSession(profile.id, "새 작업");
       addSession(newSession);
       if (isMobile) onClose();
     } catch (e) {
       console.error(e);
+    } finally {
+      setIsCreatingSession(false);
     }
   };
 
@@ -192,27 +211,28 @@ export default function Sidebar({ isMobile, onClose }) {
       <div style={{ padding: "12px 10px 8px" }}>
         <button
           onClick={handleNewSession}
+          disabled={isCreatingSession}
           style={{
             width: "100%",
             padding: "9px 12px",
             background: "#eff6ff",
             border: "1.5px dashed #bfdbfe",
             borderRadius: "8px",
-            color: "#2563eb",
+            color: isCreatingSession ? "#93c5fd" : "#2563eb",
             fontSize: "13px",
             fontWeight: "600",
-            cursor: "pointer",
+            cursor: isCreatingSession ? "default" : "pointer",
             display: "flex",
             alignItems: "center",
             gap: "6px",
             transition: "background 0.15s",
             fontFamily: "inherit",
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = "#ede9fe"; }}
+          onMouseEnter={(e) => { if (!isCreatingSession) e.currentTarget.style.background = "#ede9fe"; }}
           onMouseLeave={(e) => { e.currentTarget.style.background = "#eff6ff"; }}
         >
           <span style={{ fontSize: "16px", lineHeight: 1 }}>+</span>
-          새 작업 시작
+          {isCreatingSession ? "생성 중..." : "새 작업 시작"}
         </button>
       </div>
 
