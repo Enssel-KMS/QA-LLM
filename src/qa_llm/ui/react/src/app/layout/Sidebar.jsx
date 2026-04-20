@@ -44,7 +44,7 @@ export default function Sidebar({ isMobile, onClose }) {
       .then((data) => {
         const withColor = (data.profiles || []).map((p, i) => ({
           ...p,
-          color: COLOR_PALETTE[i % COLOR_PALETTE.length],
+          color: p.color ?? COLOR_PALETTE[i % COLOR_PALETTE.length],
         }));
         setProfiles(withColor);
       })
@@ -456,7 +456,7 @@ export default function Sidebar({ isMobile, onClose }) {
           </span>
           {/* 화살표 */}
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}>
-            <path d="M2 4.5L6 8.5L10 4.5" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M2 8.5L6 4.5L10 8.5" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
 

@@ -198,7 +198,7 @@ export default function ProfilePage() {
       .then((data) => {
         const withColor = (data.profiles || []).map((p, i) => ({
           ...p,
-          color: p.color || COLOR_PALETTE[i % COLOR_PALETTE.length],
+          color: p.color ?? COLOR_PALETTE[i % COLOR_PALETTE.length],
         }));
         setProfiles(withColor);
       })
@@ -216,7 +216,7 @@ export default function ProfilePage() {
 
   const handleConfirmAdd = async (color, name) => {
     try {
-      const newProfile = await createProfile(name);
+      const newProfile = await createProfile(name, color);
       setProfiles((prev) => [...prev, { ...newProfile, color }]);
     } catch (e) {
       alert(e.message);
@@ -226,7 +226,7 @@ export default function ProfilePage() {
 
   const handleConfirmEdit = async (color, name) => {
     try {
-      await updateProfile(editTarget.profile_id, name);
+      await updateProfile(editTarget.profile_id, name, color);
       setProfiles((prev) =>
         prev.map((p) =>
           p.profile_id === editTarget.profile_id ? { ...p, name, color } : p

@@ -15,16 +15,18 @@ class ProfileRepository:
     def list_all(self) -> list[ProfileORM]:
         return self.db.query(ProfileORM).order_by(ProfileORM.created_at.asc()).all()
 
-    def create(self, name: str) -> ProfileORM:
-        profile = ProfileORM(profile_id=uuid.uuid4(), name=name)
+    def create(self, name: str, color: str | None = None) -> ProfileORM:
+        profile = ProfileORM(profile_id=uuid.uuid4(), name=name, color=color)
         self.db.add(profile)
         return profile
 
-    def update(self, profile_id: UUID, name: str) -> ProfileORM | None:
+    def update(self, profile_id: UUID, name: str, color: str | None = None) -> ProfileORM | None:
         row = self.db.get(ProfileORM, profile_id)
         if row is None:
             return None
         row.name = name
+        if color is not None:
+            row.color = color
         return row
 
     def delete(self, profile_id: UUID) -> bool:
