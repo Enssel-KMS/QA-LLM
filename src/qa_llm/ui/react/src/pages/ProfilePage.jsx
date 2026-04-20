@@ -262,17 +262,19 @@ export default function ProfilePage() {
       {/* 브랜드 */}
       <div style={{
         display: "flex", flexDirection: "column",
-        alignItems: "center", marginBottom: 48,
+        alignItems: "center", marginBottom: 40,
       }}>
-        <div style={{
-          width: 62, height: 62, borderRadius: "50%",
-          background: "#7C6FE0",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          marginBottom: 16,
-          boxShadow: "0 4px 20px rgba(124,111,224,0.30)",
-        }}>
-          <SparkleIcon />
-        </div>
+        {!manageMode && (
+          <div style={{
+            width: 62, height: 62, borderRadius: "50%",
+            background: "#7C6FE0",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            marginBottom: 16,
+            boxShadow: "0 4px 20px rgba(124,111,224,0.30)",
+          }}>
+            <SparkleIcon />
+          </div>
+        )}
         <p style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: "#1a1a1a" }}>
           {manageMode ? "프로필 관리" : "QA-LLM"}
         </p>
@@ -328,24 +330,16 @@ export default function ProfilePage() {
                     background: p.color,
                   }} />
 
-                  {/* 관리 모드: 연필 뱃지 (흰 원) */}
+                  {/* 관리 모드: 연필 아이콘 */}
                   {manageMode && (
                     <div style={{
                       position: "absolute", inset: 0,
                       display: "flex", alignItems: "center", justifyContent: "center",
                       pointerEvents: "none",
                     }}>
-                      <div style={{
-                        width: 30, height: 30, borderRadius: "50%",
-                        background: "rgba(255,255,255,0.88)",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        boxShadow: "0 1px 4px rgba(0,0,0,0.15)",
-                      }}>
-                        <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#555" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      </div>
+                      <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M15 5a3 3 0 1 1 4 4L9 19l-5 1 1-5L15 5z"/>
+                      </svg>
                     </div>
                   )}
                 </div>
@@ -357,14 +351,18 @@ export default function ProfilePage() {
                     style={{
                       position: "absolute", top: -7, right: -7,
                       width: 22, height: 22, borderRadius: "50%",
-                      background: "#EF4444", border: "2.5px solid #F2F2F7",
-                      color: "#fff", fontSize: 11, fontWeight: 700,
+                      background: "#E05252",
+                      boxShadow: "0 0 0 2.5px #F2F2F7",
                       display: "flex", alignItems: "center", justifyContent: "center",
-                      cursor: "pointer", lineHeight: 1, padding: 0,
+                      cursor: "pointer", padding: 0, margin: 0,
+                      border: "none",
                       zIndex: 2,
                     }}
                   >
-                    ✕
+                    <svg width={22} height={22} viewBox="0 0 22 22" fill="none" style={{ display: "block", flexShrink: 0 }}>
+                      <line x1="7" y1="7" x2="15" y2="15" stroke="#fff" strokeWidth={2} strokeLinecap="round"/>
+                      <line x1="15" y1="7" x2="7" y2="15" stroke="#fff" strokeWidth={2} strokeLinecap="round"/>
+                    </svg>
                   </button>
                 )}
               </div>
@@ -410,15 +408,15 @@ export default function ProfilePage() {
         <button
           onClick={() => setManageMode(false)}
           style={{
-            padding: "13px 56px",
-            borderRadius: 14,
-            border: "none",
-            background: "#7C6FE0",
-            color: "#fff",
+            padding: "11px 52px",
+            borderRadius: 999,
+            border: "1.5px solid #7C6FE0",
+            background: "#fff",
+            color: "#7C6FE0",
             fontSize: 15,
-            fontWeight: 700,
+            fontWeight: 500,
             cursor: "pointer",
-            boxShadow: "0 4px 16px rgba(124,111,224,0.3)",
+            boxShadow: "none",
             fontFamily: FONT,
           }}
         >
