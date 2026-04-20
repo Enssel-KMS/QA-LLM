@@ -621,9 +621,9 @@ export default function ReviewPage() {
                           fontFamily: "inherit", lineHeight: "1.4",
                           wordBreak: "keep-all",
                         }}>
-                          {items[0]?.title?.length > 18
-                            ? items[0].title.slice(0, 18) + "…"
-                            : items[0]?.title || reqId}
+                          {items[0]?.feature?.length > 18
+                            ? items[0].feature.slice(0, 18) + "…"
+                            : items[0]?.feature || reqId}
                         </span>
                         <span style={{
                           fontSize: "10px", fontWeight: "700",
@@ -656,7 +656,7 @@ export default function ReviewPage() {
           {selectedReq && !isMobile && (
             <div style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "3px" }}>
               <span style={{ fontSize: "14px", fontWeight: "700", color: "#111827" }}>
-                {selectedTestcases[0]?.title || selectedReq}
+                {selectedTestcases[0]?.feature || selectedReq}
               </span>
               <span style={{ fontSize: "11px", color: "#9ca3af" }}>
                 {selectedReq} · 테스트케이스 {selectedTestcases.length}개
