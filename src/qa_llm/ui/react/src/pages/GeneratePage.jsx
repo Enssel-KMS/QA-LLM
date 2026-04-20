@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages, createSession } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -193,7 +193,18 @@ function AssistantMessage({ msg }) {
 // ── 메인 페이지 ──────────────────────────────────────────
 export default function GeneratePage() {
   const { isMobile, windowWidth } = useOutletContext();
-  const { requirement, setRequirement, activeSessionId, updateActiveSession, conversationBySession, saveConversation } = useQaStore();
+  const {
+    profile,
+    sessions,
+    requirement,
+    setRequirement,
+    activeSessionId,
+    setActiveSession,
+    setSessions,
+    updateActiveSession,
+    conversationBySession,
+    saveConversation,
+  } = useQaStore();
 
   // 마운트 시 이전 세션 대화 상태 복원
   const savedConv = conversationBySession[activeSessionId] || {};
@@ -350,6 +361,7 @@ export default function GeneratePage() {
 
     const reqText = requirement;
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let pendingActivateSessionId = null;
     setIsSending(true);
     setRequirement("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
@@ -363,15 +375,51 @@ export default function GeneratePage() {
         requestId,
       },
     ]);
-      try {
-      if (!activeSessionId) throw new Error("세션이 없습니다. 사이드바에서 새 작업을 시작해 주세요.");
-      const res = await fetch(`/api/sessions/${activeSessionId}/messages`, {
+
+    try {
+      let sessionId = activeSessionId;
+
+      if (!sessionId) {
+        const fallbackSessionId = sessions?.[0]?.session_id;
+        if (fallbackSessionId) {
+          sessionId = fallbackSessionId;
+          pendingActivateSessionId = fallbackSessionId;
+        }
+      }
+
+      if (!sessionId) {
+        if (!profile?.id) {
+          throw new Error("프로필이 없습니다. 프로필 화면에서 다시 시작해 주세요.");
+        }
+        const created = await createSession(profile.id, "새 작업");
+        const currentSessions = useQaStore.getState().sessions || [];
+        setSessions([created, ...currentSessions.filter((s) => s.session_id !== created.session_id)]);
+        sessionId = created.session_id;
+        pendingActivateSessionId = created.session_id;
+      }
+
+      let res = await fetch(`/api/sessions/${sessionId}/messages`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ message: reqText }),
       });
+
+      if (res.status === 404 && profile?.id) {
+        const created = await createSession(profile.id, "새 작업");
+        const currentSessions = useQaStore.getState().sessions || [];
+        setSessions([created, ...currentSessions.filter((s) => s.session_id !== created.session_id)]);
+        sessionId = created.session_id;
+        pendingActivateSessionId = created.session_id;
+        res = await fetch(`/api/sessions/${sessionId}/messages`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ message: reqText }),
+        });
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -406,12 +454,13 @@ export default function GeneratePage() {
           return msg;
         });
       });
-  } finally {
+    } finally {
+      if (pendingActivateSessionId) {
+        setActiveSession(pendingActivateSessionId);
+      }
       setIsSending(false);
-  }
-};
-
-  // 오른쪽 패널 버튼 클릭 시 실제 생성 (스트리밍)
+    }
+  };
   const handleGenerate = async () => {
     if (isGenerating) return;
 
