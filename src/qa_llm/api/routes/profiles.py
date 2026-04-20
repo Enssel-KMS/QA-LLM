@@ -19,6 +19,10 @@ class ProfileCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
 class SessionCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
 
@@ -54,6 +58,25 @@ def create_profile(req: ProfileCreateRequest, db: Session = Depends(get_db)) -> 
         db.rollback()
         raise HTTPException(status_code=409, detail="Profile name already exists")
 
+    return {
+        "profile_id": str(row.profile_id),
+        "name": row.name,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+@router.patch("/profiles/{profile_id}")
+def update_profile(profile_id: UUID, req: ProfileUpdateRequest, db: Session = Depends(get_db)) -> dict:
+    repo = ProfileRepository(db)
+    try:
+        row = repo.update(profile_id=profile_id, name=req.name.strip())
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Profile name already exists")
+    if row is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    db.commit()
     return {
         "profile_id": str(row.profile_id),
         "name": row.name,

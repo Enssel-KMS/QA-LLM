@@ -20,6 +20,13 @@ class ProfileRepository:
         self.db.add(profile)
         return profile
 
+    def update(self, profile_id: UUID, name: str) -> ProfileORM | None:
+        row = self.db.get(ProfileORM, profile_id)
+        if row is None:
+            return None
+        row.name = name
+        return row
+
     def delete(self, profile_id: UUID) -> bool:
         row = self.db.get(ProfileORM, profile_id)
         if row is None:

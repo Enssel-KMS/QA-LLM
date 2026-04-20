@@ -151,6 +151,13 @@ export async function deleteProfile(profileId) {
   });
 }
 
+export async function updateProfile(profileId, name) {
+  return request(`/api/profiles/${profileId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+}
+
 export async function updateSessionTitle(sessionId, title) {
   return request(`/api/sessions/${sessionId}`, {
     method: "PATCH",
