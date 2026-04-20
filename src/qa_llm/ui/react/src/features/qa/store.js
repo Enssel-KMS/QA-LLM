@@ -115,7 +115,7 @@ export const useQaStore = create((set, get) => ({
     try {
       set({ status: "loading" });
 
-      const res = await fetchTestcases(sessionId);
+      const res = await fetchTestcases(sessionId, "draft");
 
       set({
         testcases: res.testcases || [],

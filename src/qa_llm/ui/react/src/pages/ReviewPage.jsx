@@ -457,6 +457,7 @@ export default function ReviewPage() {
 
     setReviewedTestcases(selected);
     setStoreTestcases(storeTestcases.filter((tc) => !selectedIds.has(tc.testcase_id)));
+    setCheckedReqs(new Set());
     navigate("/export");
   };
 
