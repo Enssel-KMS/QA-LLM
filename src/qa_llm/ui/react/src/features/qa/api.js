@@ -165,6 +165,13 @@ export async function sendChat(message, sessionId) {
   });
 }
 
+export async function fetchSessionMessages(sessionId, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(limit, 200));
+  return request(`/api/sessions/${sessionId}/messages?limit=${safeLimit}`, {
+    method: "GET",
+  });
+}
+
 export async function uploadTextContext(sessionId, text) {
   const formData = new FormData();
   formData.append("session_id", sessionId);
