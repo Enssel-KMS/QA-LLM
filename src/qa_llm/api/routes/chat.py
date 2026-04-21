@@ -113,6 +113,7 @@ async def post_session_message(
         "session_id": str(session_id),
         "answer": result["answer"],
         "requirement": result.get("requirement"),
+        "requirement_deleted": bool(result.get("requirement_deleted")),
     }
 
 
