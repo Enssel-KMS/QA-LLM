@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages, createSession } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages, fetchRequirements, createSession } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -282,6 +282,20 @@ export default function GeneratePage() {
         if (alive) setIsMessagesLoading(false);
       });
 
+    fetchRequirements(activeSessionId)
+      .then((data) => {
+        if (!alive) return;
+        const reqs = Array.isArray(data?.requirements) ? data.requirements : [];
+        if (reqs.length > 0) {
+          setRequirementList([reqs[0].description]);
+          return;
+        }
+        setRequirementList([]);
+      })
+      .catch(() => {
+        if (alive) setRequirementList([]);
+      });
+
     return () => {
       alive = false;
     };
@@ -323,6 +337,20 @@ export default function GeneratePage() {
 
   const removeFile = (idx) => setFiles((prev) => prev.filter((_, i) => i !== idx));
   const removeApiSpec = (idx) => setApiSpecs((prev) => prev.filter((_, i) => i !== idx));
+
+  const toSessionTitle = (rawSummary) => {
+    const base = String(rawSummary || "")
+      .replace(/\s+/g, " ")
+      .replace(/^[*().\d-]+/, "")
+      .trim();
+
+    if (!base) return "";
+
+    const firstSentence = base.split(/[.!?]/)[0].trim() || base;
+    const maxLen = 18;
+    if (firstSentence.length <= maxLen) return firstSentence;
+    return `${firstSentence.slice(0, maxLen).trim()}...`;
+  };
 
   const handleApiSpecAdd = async ({ files: specFiles, text }) => {
     if (specFiles.length === 0 && !text) return;
@@ -427,7 +455,10 @@ export default function GeneratePage() {
       }
 
       if (data.requirement) {
-        setRequirementList((prev) => [...prev, data.requirement]);
+        setRequirementList([data.requirement]);
+      }
+      if (data.requirement_deleted) {
+        setRequirementList([]);
       }
 
       setMessages((prev) => {
@@ -492,7 +523,7 @@ export default function GeneratePage() {
       await generateTestcaseStream(formData, (event) => {
         if (event.type === "summary") {
           setProcessResult((prev) => ({ ...prev, summary: event.data.summary }));
-          const title = (event.data.summary || "").trim();
+          const title = toSessionTitle(event.data.summary);
           if (title) {
             updateActiveSession({ title });
             updateSessionTitle(activeSessionId, title).catch(() => {});

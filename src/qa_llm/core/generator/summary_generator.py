@@ -35,6 +35,34 @@ class RequirementSummaryGenerator:
             return match.group()
         return text
 
+    def _extract_summary_fallback(self, text: str) -> str | None:
+        # 1) "summary": "..." 패턴이 있으면 우선 추출
+        m = re.search(r'"summary"\s*:\s*"((?:\\.|[^"\\])*)"', text, re.DOTALL)
+        if m:
+            raw = m.group(1)
+            try:
+                # JSON 문자열 이스케이프만 안전하게 복원하고, UTF-8 텍스트는 손상시키지 않는다.
+                return json.loads(f'"{raw}"').strip()
+            except Exception:
+                return raw.strip()
+
+        # 2) JSON이 깨졌다면 텍스트 응답을 정리해서 요약으로 사용
+        cleaned = text.strip()
+        if not cleaned:
+            return None
+
+        # 코드블록/중괄호 래핑 제거
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+        cleaned = cleaned.strip()
+        cleaned = cleaned.lstrip("{").rstrip("}").strip()
+
+        # "summary:" 접두 패턴 제거
+        cleaned = re.sub(r'^"?summary"?\s*:\s*', "", cleaned, flags=re.IGNORECASE)
+        cleaned = cleaned.strip().strip('"').strip()
+
+        return cleaned or None
+
     # --------------------------------------------------
     # 요구사항 요약 생성
     # --------------------------------------------------
@@ -79,4 +107,7 @@ class RequirementSummaryGenerator:
 
         except Exception as e:
             print("JSON parsing failed:", json_text)
+            fallback = self._extract_summary_fallback(response)
+            if fallback:
+                return fallback
             raise ValueError(f"Requirement summary JSON parsing failed: {e}\nLLM response: {json_text[:200]}")
