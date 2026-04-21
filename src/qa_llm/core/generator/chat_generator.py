@@ -3,7 +3,7 @@ from typing import Optional
 
 from qa_llm.core.intent.intent_analyzer import analyze_intent
 from qa_llm.core.llm.singleton import llm_client
-from qa_llm.core.requirement.handler import handle_requirement
+from qa_llm.core.requirement.handler import handle_requirement, is_requirement_delete_command
 
 
 class ChatGenerator:
@@ -33,12 +33,16 @@ class ChatGenerator:
         반환: {"answer": str, "requirement": str | None}
         requirement는 이번 요청에서 새로 저장된 요구사항, 없으면 None
         """
+        if is_requirement_delete_command(message):
+            answer, captured, deleted = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured, "requirement_deleted": deleted}
+
         intent_result = analyze_intent(message)
         intent = intent_result.get("intent", "question")
 
         if intent == "requirement":
-            answer, captured = handle_requirement(session_id, message)
-            return {"answer": answer, "requirement": captured}
+            answer, captured, deleted = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured, "requirement_deleted": deleted}
 
         prompt = self.chat_prompt.format(intent=intent, input=message)
 
@@ -57,7 +61,7 @@ class ChatGenerator:
         sections.append(prompt)
 
         merged_prompt = "\n\n".join(sections)
-        return {"answer": llm_client.generate(merged_prompt), "requirement": None}
+        return {"answer": llm_client.generate(merged_prompt), "requirement": None, "requirement_deleted": False}
 
     def generate(self, message: str) -> dict:
         return self.generate_with_history(message=message, history=[], session_summary=None)
