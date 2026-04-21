@@ -180,6 +180,12 @@ export async function fetchSessionMessages(sessionId, limit = 100) {
   });
 }
 
+export async function fetchRequirements(sessionId) {
+  return request(`/api/requirements?session_id=${sessionId}`, {
+    method: "GET",
+  });
+}
+
 export async function uploadTextContext(sessionId, text) {
   const formData = new FormData();
   formData.append("session_id", sessionId);
