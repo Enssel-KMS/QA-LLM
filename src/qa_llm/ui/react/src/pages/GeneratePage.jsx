@@ -886,11 +886,6 @@ export default function GeneratePage() {
                   )}
                 </button>
               </div>
-              {isSending && (
-                <div style={{ padding: "0 12px 10px", fontSize: 12, color: "#6b7280" }}>
-                  답변 생성 중입니다. 잠시만 기다려주세요.
-                </div>
-              )}
             </div>
             {!isMobile && (
               <div style={{ textAlign: "center", fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
