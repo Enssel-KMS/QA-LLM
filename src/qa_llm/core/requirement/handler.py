@@ -51,8 +51,9 @@ def handle_requirement(session_id: str, message: str) -> tuple[str, str | None, 
         "",
         "현재 입력된 요구사항",
         "",
-        f"- {message}",
+        f"{message}",
         "",
+        "추가할 파일이 있으시면 추가하세요. 없으시면 시나리오 및 테스트케이스 생성 버튼을 눌러주세요.",
         '입력된 요구사항 삭제를 원하시면 "요구사항 삭제"를 입력해주세요.',
     ]
 
