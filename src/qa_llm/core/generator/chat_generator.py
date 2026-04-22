@@ -40,6 +40,13 @@ class ChatGenerator:
         intent_result = analyze_intent(message)
         intent = intent_result.get("intent", "question")
 
+        if intent == "chitchat":
+            return {
+                    "answer": "QA 업무와 관련된 질문만 도와드릴 수 있습니다. QA 관련 내용을 입력해주세요.",
+                    "requirement": None,
+                    "requirement_deleted": False,
+                    }   
+        
         if intent == "requirement":
             answer, captured, deleted = handle_requirement(session_id, message)
             return {"answer": answer, "requirement": captured, "requirement_deleted": deleted}
