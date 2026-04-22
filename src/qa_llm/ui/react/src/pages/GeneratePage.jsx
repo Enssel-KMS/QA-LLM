@@ -141,11 +141,15 @@ function UserMessage({ content }) {
 function AssistantMessage({ msg }) {
   const renderContent = (content) => {
     if (!content) return null;
-    return content.split("\n").map((line, i) => {
+    const lines = content.split("\n");
+    let nextIsRequirement = false;
+    return lines.map((line, i) => {
       if (line.startsWith("현재 입력된 요구사항")) {
+        nextIsRequirement = true;
         return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 4 }}>{line}</div>;
       }
-      if (/^\d+\./.test(line) || (line.length > 20 && !line.startsWith("추가할") && !line.startsWith("요구사항이"))) {
+      if (nextIsRequirement && line.trim() !== "") {
+        nextIsRequirement = false;
         return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 2 }}>{line}</div>;
       }
       if (line.trim() === "") {
