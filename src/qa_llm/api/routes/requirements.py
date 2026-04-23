@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from qa_llm.api.deps import ensure_session_exists
-from qa_llm.db.models import RequirementORM
 from qa_llm.db.repositories.requirement_repository import RequirementRepository
 from qa_llm.db.session import get_db
 
@@ -25,12 +24,7 @@ class RequirementCreateRequest(BaseModel):
 @router.get("")
 def list_requirements(session_id: UUID, db: Session = Depends(get_db)) -> dict:
     ensure_session_exists(db, session_id)
-    rows = (
-        db.query(RequirementORM)
-        .filter(RequirementORM.session_id == session_id)
-        .order_by(RequirementORM.created_at.desc())
-        .all()
-    )
+    rows = RequirementRepository(db).list_by_session(session_id)
     return {
         "session_id": str(session_id),
         "count": len(rows),

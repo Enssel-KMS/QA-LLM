@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages, fetchRequirements, createSession } from "../features/qa/api";
+import { generateTestcaseStream, uploadFiles, updateSessionTitle, uploadTextContext, fetchSessionMessages, fetchRequirements, fetchTestcases, createSession } from "../features/qa/api";
 import ProcessPanel from "../widgets/ProcessPanel";
 import ApiSpecModal from "../widgets/ApiSpecModal";
 
@@ -386,6 +386,20 @@ export default function GeneratePage() {
           setRequirementId(null);
         }
       });
+
+    fetchTestcases(activeSessionId)
+      .then((data) => {
+        if (!alive) return;
+        const tcs = Array.isArray(data?.testcases) ? data.testcases : [];
+        if (tcs.length > 0) {
+          setProcessResult({ summary: null, scenarios: null, testcases: tcs, done: true, error: null });
+          setMessages((prev) => {
+            if (prev.some((m) => m.isDoneNotice)) return prev;
+            return [...prev, { role: "assistant", isDoneNotice: true }];
+          });
+        }
+      })
+      .catch(() => {});
 
     return () => {
       alive = false;
