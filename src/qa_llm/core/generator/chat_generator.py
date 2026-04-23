@@ -34,15 +34,22 @@ class ChatGenerator:
         requirement는 이번 요청에서 새로 저장된 요구사항, 없으면 None
         """
         if is_requirement_delete_command(message):
-            answer, captured, deleted = handle_requirement(session_id, message)
-            return {"answer": answer, "requirement": captured, "requirement_deleted": deleted}
+            answer, captured, req_id, deleted = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured, "requirement_id": req_id, "requirement_deleted": deleted}
 
         intent_result = analyze_intent(message)
         intent = intent_result.get("intent", "question")
 
+        if intent == "chitchat":
+            return {
+                    "answer": "QA 업무와 관련된 질문만 도와드릴 수 있습니다. QA 관련 내용을 입력해주세요.",
+                    "requirement": None,
+                    "requirement_deleted": False,
+                    }   
+        
         if intent == "requirement":
-            answer, captured, deleted = handle_requirement(session_id, message)
-            return {"answer": answer, "requirement": captured, "requirement_deleted": deleted}
+            answer, captured, req_id, deleted = handle_requirement(session_id, message)
+            return {"answer": answer, "requirement": captured, "requirement_id": req_id, "requirement_deleted": deleted}
 
         prompt = self.chat_prompt.format(intent=intent, input=message)
 
