@@ -14,13 +14,20 @@ class RequirementRepository:
     def list_by_session(self, session_id: UUID) -> list[RequirementORM]:
         return (
             self.db.query(RequirementORM)
-            .filter(RequirementORM.session_id == session_id)
+            .filter(
+                RequirementORM.session_id == session_id,
+                RequirementORM.status == "pending",
+            )
             .order_by(RequirementORM.created_at.asc())
             .all()
         )
 
     def delete_by_session(self, session_id: UUID) -> None:
-        self.db.query(RequirementORM).filter(RequirementORM.session_id == session_id).delete()
+        self.db.query(RequirementORM).filter(
+            RequirementORM.session_id == session_id,
+            RequirementORM.status == "pending",
+        ).delete()
+
 
     def get_by_id(self, session_id: UUID, requirement_id: str) -> RequirementORM | None:
         return (
@@ -31,8 +38,23 @@ class RequirementRepository:
             )
             .first()
         )
+    
+    def complete_by_id(self, session_id: UUID, requirement_id: str) -> None:
+        requirement = (
+            self.db.query(RequirementORM)
+            .filter(
+                RequirementORM.session_id == session_id,
+                RequirementORM.requirement_id == requirement_id,
+            )
+            .first()
+        )
 
-    def upsert(self, session_id: UUID, requirement_id: str, description: str, title: str | None = None) -> RequirementORM:
+        if requirement is None:
+            return
+
+        requirement.status = "completed"
+
+    def upsert(self, session_id: UUID, requirement_id: str, description: str, title: str | None = None, status: str = "pending") -> RequirementORM:
         requirement = self.db.get(RequirementORM, requirement_id)
         if requirement is None:
             requirement = RequirementORM(
@@ -40,6 +62,7 @@ class RequirementRepository:
                 session_id=session_id,
                 title=title,
                 description=description,
+                status=status,
             )
             self.db.add(requirement)
             return requirement

@@ -141,22 +141,74 @@ function UserMessage({ content }) {
 function AssistantMessage({ msg }) {
   const renderContent = (content) => {
     if (!content) return null;
+
     const lines = content.split("\n");
-    let nextIsRequirement = false;
-    return lines.map((line, i) => {
-      if (line.startsWith("현재 입력된 요구사항")) {
-        nextIsRequirement = true;
-        return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 4 }}>{line}</div>;
-      }
-      if (nextIsRequirement && line.trim() !== "") {
-        nextIsRequirement = false;
-        return <div key={i} style={{ fontWeight: 600, color: "#374151", marginBottom: 2 }}>{line}</div>;
-      }
+    const reqHeaderIdx = lines.findIndex((l) => l.trim() === "현재 입력된 요구사항");
+
+    if (reqHeaderIdx === -1) {
+      return lines.map((line, i) => {
+        if (line.trim() === "") return <div key={i} style={{ height: 8 }} />;
+        return <div key={i} style={{ color: "#374151", fontSize: 14, lineHeight: 1.8 }}>{line}</div>;
+      });
+    }
+
+    const result = [];
+
+    for (let i = 0; i < reqHeaderIdx; i++) {
+      const line = lines[i];
       if (line.trim() === "") {
-        return <div key={i} style={{ height: 8 }} />;
+        result.push(<div key={`pre-${i}`} style={{ height: 8 }} />);
+      } else {
+        result.push(<div key={`pre-${i}`} style={{ color: "#374151", fontSize: 14, lineHeight: 1.8 }}>{line}</div>);
       }
-      return <div key={i} style={{ color: "#374151", fontSize: 14, lineHeight: 1.8 }}>{line}</div>;
-    });
+    }
+
+    result.push(
+      <div key="req-header" style={{ fontWeight: 700, fontSize: 14, color: "#111827", margin: "10px 0 8px" }}>
+        현재 입력된 요구사항
+      </div>
+    );
+
+    let reqStart = reqHeaderIdx + 1;
+    while (reqStart < lines.length && lines[reqStart].trim() === "") reqStart++;
+
+    const blockLines = [];
+    let endIdx = reqStart;
+    while (endIdx < lines.length && lines[endIdx].trim() !== "") {
+      blockLines.push(lines[endIdx]);
+      endIdx++;
+    }
+
+    if (blockLines.length > 0) {
+      result.push(
+        <div key="req-blockquote" style={{
+          borderLeft: "3px solid #3b82f6",
+          background: "#eff6ff",
+          borderRadius: "0 6px 6px 0",
+          padding: "10px 14px",
+          margin: "0 0 10px",
+          color: "#1e3a8a",
+          fontSize: 14,
+          fontWeight: 600,
+          lineHeight: 1.7,
+          whiteSpace: "pre-wrap",
+          wordBreak: "break-word",
+        }}>
+          {blockLines.join("\n")}
+        </div>
+      );
+    }
+
+    for (let i = endIdx; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.trim() === "") {
+        result.push(<div key={`post-${i}`} style={{ height: 6 }} />);
+      } else {
+        result.push(<div key={`post-${i}`} style={{ color: "#374151", fontSize: 14, lineHeight: 1.8, marginBottom: 6 }}>{line}</div>);
+      }
+    }
+
+    return result;
   };
 
   return (
@@ -178,16 +230,43 @@ function AssistantMessage({ msg }) {
             border: "1px solid #fecaca", borderRadius: 8, padding: "10px 14px",
           }}>{msg.error}</div>
         )}
-        {!msg.loading && !msg.error && (
-          <>
-            {/* ✅ <p> 대신 renderContent() 사용 */}
-            <div style={{ fontSize: 14, lineHeight: 1.8, marginBottom: 12 }}>
+        {!msg.loading && !msg.error && msg.isDoneNotice && (
+          <div style={{
+            border: "1px solid #e5e7eb",
+            borderRadius: 10,
+            background: "#fff",
+            padding: "14px 16px",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+                <path d="M2 8l4 4 8-8" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#111827" }}>생성이 완료되었습니다!</span>
+            </div>
+            <div style={{ fontSize: 14, color: "#374151", lineHeight: 1.8, marginBottom: 6 }}>
+              요구사항 기준으로 시나리오 및 테스트케이스가 생성되었습니다.
+            </div>
+            <div style={{ fontSize: 14, color: "#374151", lineHeight: 1.8 }}>
+              새로운 요구사항을 입력하거나 테스트케이스 검토 페이지에서 결과를 확인할 수 있습니다.
+            </div>
+          </div>
+        )}
+        {!msg.loading && !msg.error && !msg.isDoneNotice && (
+          <div style={{
+            border: "1px solid #e5e7eb",
+            borderRadius: 10,
+            background: "#fff",
+            padding: "14px 16px",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
+          }}>
+            <div style={{ fontSize: 14, lineHeight: 1.8, marginBottom: msg.testcases?.length ? 12 : 0 }}>
               {renderContent(msg.content)}
             </div>
             {msg.testcases && msg.testcases.map((tc, i) => (
               <TestCaseCard key={i} tc={tc} />
             ))}
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -222,6 +301,7 @@ export default function GeneratePage() {
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showApiModal, setShowApiModal]     = useState(false);
   const [requirementList, setRequirementList] = useState(savedConv.requirementList || []);
+  const [requirementId, setRequirementId] = useState(savedConv.requirementId || null);
 
   const fileInputRef    = useRef(null);
   const attachBtnRef    = useRef(null);
@@ -229,9 +309,9 @@ export default function GeneratePage() {
   const messagesEndRef  = useRef(null);
 
   // 최신 상태를 ref에 동기화 (unmount 시 저장에 사용)
-  const stateRef = useRef({ messages, files, apiSpecs, processResult, requirementList });
+  const stateRef = useRef({ messages, files, apiSpecs, processResult, requirementList, requirementId });
   const sessionIdRef = useRef(activeSessionId);
-  stateRef.current = { messages, files, apiSpecs, processResult, requirementList };
+  stateRef.current = { messages, files, apiSpecs, processResult, requirementList, requirementId };
   sessionIdRef.current = activeSessionId;
 
   // 언마운트(탭 이동) 시 현재 대화 상태를 스토어에 저장
@@ -244,6 +324,7 @@ export default function GeneratePage() {
       apiSpecs,
       processResult,
       requirementList,
+      requirementId,
     });
   }, [messages, files, apiSpecs, processResult, requirementList]);
 
@@ -264,6 +345,7 @@ export default function GeneratePage() {
     setApiSpecs(conv.apiSpecs || []);
     setMessages(conv.messages || []);
     setRequirementList(conv.requirementList || []);
+    setRequirementId(conv.requirementId || null);
     setProcessResult(conv.processResult ?? null);
 
     if (!activeSessionId) return;
@@ -292,12 +374,17 @@ export default function GeneratePage() {
         const reqs = Array.isArray(data?.requirements) ? data.requirements : [];
         if (reqs.length > 0) {
           setRequirementList([reqs[0].description]);
+          setRequirementId(reqs[0].requirement_id);
           return;
         }
         setRequirementList([]);
+        setRequirementId(null);
       })
       .catch(() => {
-        if (alive) setRequirementList([]);
+        if (alive) {
+          setRequirementList([]);
+          setRequirementId(null);
+        }
       });
 
     return () => {
@@ -460,9 +547,11 @@ export default function GeneratePage() {
 
       if (data.requirement) {
         setRequirementList([data.requirement]);
+        setRequirementId(data.requirement_id || null);
       }
       if (data.requirement_deleted) {
         setRequirementList([]);
+        setRequirementId(null);
       }
 
       setMessages((prev) => {
@@ -522,7 +611,7 @@ export default function GeneratePage() {
       const formData = new FormData();
       formData.append("session_id", activeSessionId);
       formData.append("requirement", requirementList[0]);
-      formData.append("requirement_id", `REQ-${Date.now()}`);
+      formData.append("requirement_id", requirementId || `REQ-${Date.now()}`);
 
       await generateTestcaseStream(formData, (event) => {
         if (event.type === "summary") {
@@ -543,6 +632,9 @@ export default function GeneratePage() {
             hasWarning: event.data?.has_warning ?? false,
             warningMessage: event.data?.message ?? null,
           }));
+          setRequirementList([]);
+          setRequirementId(null);
+          setMessages((prev) => [...prev, { role: "assistant", isDoneNotice: true }]);
         } else if (event.type === "error") {
           setProcessResult((prev) => ({ ...prev, error: event.data.message }));
         }

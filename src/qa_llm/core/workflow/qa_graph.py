@@ -22,6 +22,7 @@ from qa_llm.db.session import SessionLocal
 from qa_llm.db.repositories.chunk_repository import ChunkRepository
 from qa_llm.db.models import ChunkORM
 from qa_llm.db.models import ApiSpecORM
+from qa_llm.db.repositories.requirement_repository import RequirementRepository
 
 
 def _get_api_spec_data_by_id(db, api_id: int):
@@ -274,6 +275,14 @@ def save_node(state: QAState):
         validation_results=state.get("validation_results", []),
     )
 
+    with SessionLocal() as db:
+        requirement_repo = RequirementRepository(db)
+        requirement_repo.complete_by_id(
+            UUID(state["session_id"]),
+            state["requirement_id"],
+        )
+        db.commit()
+
     return state
 
 
@@ -432,6 +441,11 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
             source_chunk_ids=state.get("source_chunk_ids", []),
             validation_results=validation_results,
         )
+
+        with SessionLocal() as db:
+            requirement_repo = RequirementRepository(db)
+            requirement_repo.complete_by_id(UUID(session_id), requirement_id)
+            db.commit()
 
         yield {
             "type": "done",
