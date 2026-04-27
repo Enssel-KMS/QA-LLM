@@ -28,7 +28,8 @@
 - 요구사항의 조건, 수치, 상태 변화를 반영하십시오.
 - 각 시나리오는 하나의 테스트 목적만 가져야 합니다.
 - 서로 중복되는 시나리오는 생성하지 마십시오.
-- Positive, Negative, Boundary, State, Exception 관점을 각각 1개씩 총 5개 생성하십시오.
+- 요구사항과 참고 문서에 필요한 테스트 관점을 Positive, Negative, Boundary, State, Exception 중에서 선택해 생성하십시오.
+- 동일 관점이 여러 개 필요하면 서로 다른 검증 목적을 갖는 시나리오로 나누어 작성하십시오.
 - test_perspective 값은 Positive, Negative, Boundary, State, Exception 중 하나만 사용하십시오.
 - title은 서로 겹치지 않게 작성하고, description에는 검증할 조건과 기대되는 상태 변화를 포함하십시오.
 - 참고 문서의 수치, 상태값, 조건을 우선 반영하되, 근거가 없는 값은 추측하지 마십시오.
