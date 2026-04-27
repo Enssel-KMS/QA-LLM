@@ -44,7 +44,7 @@ class ScenarioGenerator:
         response = self.client.generate(
             prompt,
             timeout=timeout,
-            num_predict=1024,
+            num_predict=4096,
         )
 
         print("===== LLM RAW RESPONSE =====")
@@ -74,7 +74,7 @@ class ScenarioGenerator:
         response = self.client.generate(
             prompt,
             timeout=timeout,
-            num_predict=1024,
+            num_predict=4096,
         )
 
         print("===== LLM RAW RESPONSE (RAG) =====")
