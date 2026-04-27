@@ -121,6 +121,30 @@ API 확인:
 Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:11434/api/tags"
 ```
 
+모델 실행 상태 확인:
+
+```powershell
+ollama ps
+```
+
+모델을 미리 로드하고 계속 유지하려면 다음 명령을 실행합니다.
+
+```powershell
+$body = @{
+    model = "qwen3.5:35b"
+    prompt = "안녕 한 줄로만 답해"
+    stream = $false
+    keep_alive = -1
+    think = $false
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://localhost:11434/api/generate" `
+  -ContentType "application/json; charset=utf-8" `
+  -Body $body
+```
+
 ## 9. Frontend 실행
 
 ```powershell
@@ -151,12 +175,14 @@ Backend 주소를 변경하는 경우 [vite.config.js](src/qa_llm/ui/react/vite.
 4. `Invoke-RestMethod http://127.0.0.1:8000/health/db` 응답을 확인합니다.
 5. `ollama list`로 `qwen3.5:35b`, `nomic-embed-text` 모델 설치 여부를 확인합니다.
 6. `http://127.0.0.1:11434/api/tags` 응답을 확인합니다.
-7. Backend 실행 포트와 Frontend 프록시 포트가 일치하는지 확인합니다.
+7. `ollama ps`로 모델 실행 상태를 확인합니다.
+8. Backend 실행 포트와 Frontend 프록시 포트가 일치하는지 확인합니다.
 
 ## 12. 운영 참고
 
 - Backend 포트: 기본 `8000`
 - Frontend 개발 서버: Vite 기본 포트
+- Ollama API: 기본 `http://127.0.0.1:11434`
 - Vector DB 기본 경로: `project_data/vector_db/chroma`
 - Export 기본 경로: `project_data/uploads/{session_id}/exports`
 - 문서 업로드 및 Export 데이터 백업 대상: `project_data/`
