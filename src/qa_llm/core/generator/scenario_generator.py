@@ -2,8 +2,8 @@
 import os
 from typing import List
 
-from qa_llm.core.schemas.domain.scenarios import Scenario
 from qa_llm.core.llm.singleton import llm_client
+from qa_llm.core.schemas.domain.scenarios import Scenario
 
 
 class ScenarioGenerator:
@@ -21,7 +21,7 @@ class ScenarioGenerator:
             os.path.dirname(__file__),
             "..",
             "prompts",
-            filename,  
+            filename,
         )
 
         prompt_path = os.path.abspath(prompt_path)
@@ -39,8 +39,6 @@ class ScenarioGenerator:
         timeout: int = 120,
         num_predict: int | None = None,
     ) -> List[Scenario]:
-
-        
         prompt = self.base_prompt_template.replace("{requirement}", requirement)
 
         response = self.client.generate(
