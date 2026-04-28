@@ -1,6 +1,6 @@
 ﻿import json
 import os
-from typing import List
+from typing import Any, List
 
 from qa_llm.core.llm.singleton import llm_client
 from qa_llm.core.schemas.domain.scenarios import Scenario
@@ -93,13 +93,17 @@ class ScenarioGenerator:
     ) -> List[Scenario]:
         data = self._parse_json_safe(response)
 
-        if not isinstance(data, dict) or not data:
+        if not data:
             raise ValueError(f"Scenario JSON parse failed: {response}")
 
-        if "scenarios" not in data:
+        if isinstance(data, list):
+            raw_scenarios = data
+        elif isinstance(data, dict) and "scenarios" in data:
+            raw_scenarios = data.get("scenarios", [])
+        elif self._looks_like_scenario(data):
+            raw_scenarios = [data]
+        else:
             raise ValueError(f"'scenarios' key is missing: {data}")
-
-        raw_scenarios = data.get("scenarios", [])
 
         if not raw_scenarios:
             print("scenarios is empty")
@@ -128,10 +132,17 @@ class ScenarioGenerator:
 
         return scenarios
 
+    def _looks_like_scenario(self, data: Any) -> bool:
+        if not isinstance(data, dict):
+            return False
+
+        required_keys = {"title", "description", "test_perspective"}
+        return required_keys.issubset(data.keys())
+
     # --------------------------------------------------
     # JSON 안전 파싱
     # --------------------------------------------------
-    def _parse_json_safe(self, text: str) -> dict:
+    def _parse_json_safe(self, text: str) -> Any:
         text = text.replace("```json", "")
         text = text.replace("```", "")
         text = text.strip()
@@ -143,7 +154,7 @@ class ScenarioGenerator:
             try:
                 obj, end = decoder.raw_decode(text[idx:])
 
-                if isinstance(obj, dict):
+                if isinstance(obj, (dict, list)):
                     return obj
 
                 idx += end
