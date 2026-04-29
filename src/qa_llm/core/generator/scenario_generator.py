@@ -1,9 +1,12 @@
 ﻿import json
 import os
-from typing import List
+from typing import Any, List
 
 from qa_llm.core.llm.singleton import llm_client
 from qa_llm.core.schemas.domain.scenarios import Scenario
+
+
+REQUIRED_SCENARIO_FIELDS = ("title", "description", "test_perspective")
 
 
 class ScenarioGenerator:
@@ -93,63 +96,79 @@ class ScenarioGenerator:
     ) -> List[Scenario]:
         data = self._parse_json_safe(response)
 
-        if not isinstance(data, dict) or not data:
+        if not data:
             raise ValueError(f"Scenario JSON parse failed: {response}")
 
-        if "scenarios" not in data:
+        if isinstance(data, list):
+            raw_scenarios = data
+        elif isinstance(data, dict) and "scenarios" in data:
+            raw_scenarios = data.get("scenarios", [])
+        elif self._is_valid_scenario_item(data):
+            raw_scenarios = [data]
+        else:
             raise ValueError(f"'scenarios' key is missing: {data}")
 
-        raw_scenarios = data.get("scenarios", [])
+        if not isinstance(raw_scenarios, list):
+            raise ValueError(f"'scenarios' must be a list: {raw_scenarios}")
 
         if not raw_scenarios:
             print("scenarios is empty")
             return []
 
-        if not isinstance(raw_scenarios, list):
-            print("scenarios type is invalid:", raw_scenarios)
-            return []
-
         scenarios: List[Scenario] = []
 
-        for i, item in enumerate(raw_scenarios, start=1):
-            if not isinstance(item, dict):
+        for item in raw_scenarios:
+            if not self._is_valid_scenario_item(item):
                 print("invalid scenario item:", item)
                 continue
 
+            scenario_no = len(scenarios) + 1
             scenario = Scenario(
-                scenario_id=f"SCN-{requirement_id.split('-')[-1]}-{i:02d}",
+                scenario_id=f"SCN-{requirement_id.split('-')[-1]}-{scenario_no:02d}",
                 requirement_id=requirement_id,
-                title=item.get("title", ""),
-                description=item.get("description", ""),
-                test_perspective=item.get("test_perspective", ""),
+                title=item["title"].strip(),
+                description=item["description"].strip(),
+                test_perspective=item["test_perspective"].strip(),
             )
 
             scenarios.append(scenario)
 
         return scenarios
 
+    def _is_valid_scenario_item(self, item: Any) -> bool:
+        if not isinstance(item, dict):
+            return False
+
+        for field in REQUIRED_SCENARIO_FIELDS:
+            value = item.get(field)
+            if not isinstance(value, str) or not value.strip():
+                return False
+
+        return True
+
     # --------------------------------------------------
     # JSON 안전 파싱
     # --------------------------------------------------
-    def _parse_json_safe(self, text: str) -> dict:
+    def _parse_json_safe(self, text: str) -> Any:
         text = text.replace("```json", "")
         text = text.replace("```", "")
         text = text.strip()
 
-        decoder = json.JSONDecoder()
-        idx = 0
+        start_candidates = [idx for idx in (text.find("{"), text.find("[")) if idx != -1]
+        if not start_candidates:
+            print("JSON parsing failed")
+            return {}
 
-        while idx < len(text):
-            try:
-                obj, end = decoder.raw_decode(text[idx:])
+        start = min(start_candidates)
 
-                if isinstance(obj, dict):
-                    return obj
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(text[start:])
 
-                idx += end
+            if isinstance(obj, (dict, list)):
+                return obj
 
-            except json.JSONDecodeError:
-                idx += 1
+        except json.JSONDecodeError:
+            pass
 
         print("JSON parsing failed")
         return {}
