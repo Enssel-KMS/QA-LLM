@@ -85,6 +85,17 @@ class DocumentRepository:
             return
         row.upload_status = upload_status
 
+    def is_deleted(self, session_id: UUID, document_id: UUID) -> bool:
+        row = (
+            self.db.query(DocumentORM.is_deleted)
+            .filter(
+                DocumentORM.session_id == session_id,
+                DocumentORM.document_id == document_id,
+            )
+            .first()
+        )
+        return row is None or bool(row[0])
+
     def list_by_session(self, session_id: UUID) -> list[DocumentORM]:
         return (
             self.db.query(DocumentORM)
