@@ -17,7 +17,10 @@ env/
 # Environment / Secrets
 # =========================
 .env
-
+*.sqlite3
+*.sqlite
+*.db
+project_data/
 # =========================
 # IDE
 # =========================
