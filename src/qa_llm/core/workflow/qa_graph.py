@@ -1,4 +1,6 @@
-﻿from typing import TypedDict, List, Optional
+import asyncio
+
+from typing import TypedDict, List, Optional
 from uuid import UUID
 
 from langgraph.graph import StateGraph, END
@@ -206,7 +208,8 @@ def testcase_node(state: QAState):
             testcase = testcase_generator.generate(
                 input_requirement,
                 scenario,
-                api_spec=api_spec_data
+                api_spec=api_spec_data,
+                num_predict=4096,
             )
 
             testcases.append(testcase)
@@ -328,6 +331,21 @@ graph = builder.compile()
 
 MAX_STREAM_RETRIES = 2
 
+
+def _generate_validated_testcase(input_requirement: str, scenario: Scenario, api_spec_data: dict | None):
+    testcase = None
+    validation_result = None
+
+    for attempt in range(MAX_STREAM_RETRIES + 1):
+        testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data, num_predict=4096)
+        validation_result = validator.validate(testcase)
+
+        if validation_result.get("valid", False):
+            break
+
+    return testcase, validation_result
+
+
 async def stream_generate(session_id: str, requirement: str, requirement_id: str, summary: str):
     """Async generator that yields progress events for SSE streaming."""
 
@@ -347,11 +365,11 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
 
     try:
 
-        rag_result = rag_node(state)
+        rag_result = await asyncio.to_thread(rag_node, state)
         state.update(rag_result)
 
 
-        scenario_result = scenario_node(state)
+        scenario_result = await asyncio.to_thread(scenario_node, state)
         state.update(scenario_result)
         scenarios = state.get("scenarios", [])
 
@@ -393,12 +411,12 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
 
                 api_spec_data = _get_api_spec_data_by_id(db, api_id)
 
-                for attempt in range(MAX_STREAM_RETRIES + 1):
-                    testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
-                    validation_result = validator.validate(testcase)
-
-                    if validation_result.get("valid", False):
-                        break
+                testcase, validation_result = await asyncio.to_thread(
+                    _generate_validated_testcase,
+                    input_requirement,
+                    scenario,
+                    api_spec_data,
+                )
             
                 if not validation_result.get("valid", False):
                     has_warning = True
@@ -432,7 +450,8 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
             yield {"type": "error", "data": {"message": "No testcases generated"}}
             return
         
-        repository.save_generation(
+        await asyncio.to_thread(
+            repository.save_generation,
             session_id=UUID(session_id),
             requirement_id=requirement_id,
             requirement_description=requirement,

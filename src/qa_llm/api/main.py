@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import logging
 
 from pathlib import Path
 from typing import List
@@ -36,6 +37,8 @@ from qa_llm.db.repositories.chunk_repository import ChunkRepository
 from qa_llm.db.repositories.api_spec_repository import ApiSpecRepository
 from qa_llm.db.repositories.document_repository import DocumentRepository
 
+logger = logging.getLogger("uvicorn.error")
+
 repository = TestCaseRepository()
 summary_generator = RequirementSummaryGenerator()
 
@@ -66,6 +69,31 @@ app.include_router(documents_router)
 def _ensure_session_exists(session_id: UUID) -> None:
     with SessionLocal() as db:
         ensure_session_exists(db, session_id)
+
+
+def _is_document_deleted(session_id: UUID, document_id: UUID) -> bool:
+    with SessionLocal() as db:
+        return DocumentRepository(db).is_deleted(session_id, document_id)
+
+
+def _raise_if_document_deleted(session_id: UUID, document_id: UUID) -> None:
+    if _is_document_deleted(session_id, document_id):
+        raise RuntimeError("문서가 삭제되어 업로드 처리를 중단했습니다.")
+
+
+def _cleanup_deleted_document_vectors(session_id: UUID, source_file_path: str) -> None:
+    try:
+        VectorStore().delete_by_source_file_path(
+            source_file_path=source_file_path,
+            session_id=str(session_id),
+        )
+    except Exception as exc:
+        logger.warning(
+            "삭제된 문서 vector 정리 실패 session_id=%s source_file_path=%s: %s",
+            session_id,
+            source_file_path,
+            exc,
+        )
 
 
 @app.get("/")
@@ -164,16 +192,28 @@ async def upload_files(
                         api_specs=file_api_specs,
                     )
 
-                embedding_results = embedder.encode(file_chunks)
-                vectors = [r["embedding"] for r in embedding_results]
-
-                store.add(
-                    file_chunks,
-                    vectors,
-                    session_id=str(session_id),
-                )
-
                 db.commit()
+
+            _raise_if_document_deleted(session_id, document_id)
+
+            embedding_results = await run_in_threadpool(
+                embedder.encode,
+                file_chunks,
+                should_cancel=lambda: _is_document_deleted(session_id, document_id),
+            )
+            embedded_chunks = [r["chunk"] for r in embedding_results]
+            vectors = [r["embedding"] for r in embedding_results]
+
+            _raise_if_document_deleted(session_id, document_id)
+
+            await run_in_threadpool(
+                store.add,
+                embedded_chunks,
+                vectors,
+                str(session_id),
+            )
+
+            _raise_if_document_deleted(session_id, document_id)
 
             with SessionLocal() as db:
                 repo = DocumentRepository(db)
@@ -194,6 +234,16 @@ async def upload_files(
 
         except Exception as e:
             if document_id is not None:
+                if _is_document_deleted(session_id, document_id):
+                    logger.info(
+                        "문서 삭제 감지로 파일 업로드/임베딩 취소 session_id=%s document_id=%s file_name=%s",
+                        session_id,
+                        document_id,
+                        filename,
+                    )
+                    _cleanup_deleted_document_vectors(session_id, virtual_path)
+                    continue
+
                 with SessionLocal() as db:
                     DocumentRepository(db).update_status(
                         session_id=session_id,
@@ -295,24 +345,62 @@ async def upload_text_context(
 
 
     try:
-        embedding_results = Embedder().encode(chunks)
+        _raise_if_document_deleted(session_id, document_id)
+
+        embedding_results = await run_in_threadpool(
+            Embedder().encode,
+            chunks,
+            should_cancel=lambda: _is_document_deleted(session_id, document_id),
+        )
         vectors = [r["embedding"] for r in embedding_results]
 
-        VectorStore().add(
+        _raise_if_document_deleted(session_id, document_id)
+
+        await run_in_threadpool(
+            VectorStore().add,
             chunks,
             vectors,
-            session_id=str(session_id),
+            str(session_id),
         )
+
+        _raise_if_document_deleted(session_id, document_id)
     except Exception as e:
         with SessionLocal() as db:
-            DocumentRepository(db).update_status(
-                session_id=session_id,
-                document_id=document_id,
-                upload_status="failed",
-            )
-            db.commit()
+            is_deleted = DocumentRepository(db).is_deleted(session_id, document_id)
+            if not is_deleted:
+                DocumentRepository(db).update_status(
+                    session_id=session_id,
+                    document_id=document_id,
+                    upload_status="failed",
+                )
+                db.commit()
+            else:
+                logger.info(
+                    "문서 삭제 감지로 텍스트 임베딩 취소 session_id=%s document_id=%s",
+                    session_id,
+                    document_id,
+                )
+                _cleanup_deleted_document_vectors(session_id, virtual_path)
+                return {
+                    "session_id": str(session_id),
+                    "chunk_count": 0,
+                    "status": "cancelled",
+                }
 
         raise HTTPException(status_code=500, detail=f"임베딩/벡터 저장 실패: {e}")
+
+    if _is_document_deleted(session_id, document_id):
+        logger.info(
+            "문서 삭제 감지로 텍스트 벡터 저장 후 정리 session_id=%s document_id=%s",
+            session_id,
+            document_id,
+        )
+        _cleanup_deleted_document_vectors(session_id, virtual_path)
+        return {
+            "session_id": str(session_id),
+            "chunk_count": 0,
+            "status": "cancelled",
+        }
 
    
     try:

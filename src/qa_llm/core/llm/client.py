@@ -27,6 +27,9 @@ class LLMClient:
         self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
         self.provider = (provider or os.getenv("LLM_PROVIDER", "ollama")).lower()
         self.ollama_think = os.getenv("OLLAMA_THINK", "false").lower() == "true"
+        self.ollama_keep_alive = -1
+        self.ollama_num_ctx = 65536
+        self.ollama_timeout = 1800
 
         self.headers = {
             "Authorization": f"Bearer {api_key}",
@@ -48,15 +51,18 @@ class LLMClient:
             options["num_predict"] = num_predict
         
         if self.provider == "ollama":
+            timeout = max(timeout, self.ollama_timeout)
             payload = {
                 "model": self.model,
                 "prompt": prompt,
                 "stream": False,
                 "think": self.ollama_think,
+                "keep_alive": self.ollama_keep_alive,
                 "options": {
                     "temperature": options.get("temperature", 0.2),
                     "top_p": options.get("top_p", 0.9),
                     "num_predict": options.get("num_predict", 3000),
+                    "num_ctx": self.ollama_num_ctx,
                 },
             }
             if options.get("seed") is not None:
