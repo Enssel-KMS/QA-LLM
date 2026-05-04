@@ -295,7 +295,7 @@ export default function GeneratePage() {
   const [apiSpecs, setApiSpecs]   = useState(savedConv.apiSpecs || []);
   const [messages, setMessages]   = useState(savedConv.messages || []);
   const [processResult, setProcessResult] = useState(savedConv.processResult ?? null);
-  const [isGenerating, setIsGenerating]   = useState(false);
+  const [isGenerating, setIsGenerating]   = useState(Boolean(savedConv.isGenerating));
   const [isSending, setIsSending] = useState(false);
   const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
@@ -307,11 +307,40 @@ export default function GeneratePage() {
   const attachBtnRef    = useRef(null);
   const textareaRef     = useRef(null);
   const messagesEndRef  = useRef(null);
+  const shouldFocusTextareaRef = useRef(false);
+
+  const focusTextarea = () => {
+    window.requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+
+      textarea.focus();
+      const cursorPosition = textarea.value.length;
+      textarea.setSelectionRange(cursorPosition, cursorPosition);
+    });
+  };
+
+  useEffect(() => {
+    if (isSending || !shouldFocusTextareaRef.current) return;
+
+    shouldFocusTextareaRef.current = false;
+    focusTextarea();
+  }, [isSending]);
 
   // 최신 상태를 ref에 동기화 (unmount 시 저장에 사용)
-  const stateRef = useRef({ messages, files, apiSpecs, processResult, requirementList, requirementId });
+  const getPersistableMessages = (items = []) => items.filter((msg) => !msg.isDoneNotice);
+
+  const stateRef = useRef({ messages, files, apiSpecs, processResult, requirementList, requirementId, isGenerating });
   const sessionIdRef = useRef(activeSessionId);
-  stateRef.current = { messages, files, apiSpecs, processResult, requirementList, requirementId };
+  stateRef.current = {
+    messages: getPersistableMessages(messages),
+    files,
+    apiSpecs,
+    processResult,
+    requirementList,
+    requirementId,
+    isGenerating,
+  };
   sessionIdRef.current = activeSessionId;
 
   // 언마운트(탭 이동) 시 현재 대화 상태를 스토어에 저장
@@ -319,14 +348,15 @@ export default function GeneratePage() {
     if (!activeSessionId) return;
 
     saveConversation(activeSessionId, {
-      messages,
+      messages: getPersistableMessages(messages),
       files,
       apiSpecs,
       processResult,
       requirementList,
       requirementId,
+      isGenerating,
     });
-  }, [messages, files, apiSpecs, processResult, requirementList]);
+  }, [messages, files, apiSpecs, processResult, requirementList, isGenerating]);
 
   // 세션이 변경되면 해당 세션의 저장된 대화로 전환
   const prevSessionRef = useRef(activeSessionId);
@@ -347,6 +377,7 @@ export default function GeneratePage() {
     setRequirementList(conv.requirementList || []);
     setRequirementId(conv.requirementId || null);
     setProcessResult(conv.processResult ?? null);
+    setIsGenerating(Boolean(conv.isGenerating));
 
     if (!activeSessionId) return;
 
@@ -393,10 +424,7 @@ export default function GeneratePage() {
         const tcs = Array.isArray(data?.testcases) ? data.testcases : [];
         if (tcs.length > 0) {
           setProcessResult({ summary: null, scenarios: null, testcases: tcs, done: true, error: null });
-          setMessages((prev) => {
-            if (prev.some((m) => m.isDoneNotice)) return prev;
-            return [...prev, { role: "assistant", isDoneNotice: true }];
-          });
+          setIsGenerating(false);
         }
       })
       .catch(() => {});
@@ -596,6 +624,7 @@ export default function GeneratePage() {
       if (pendingActivateSessionId) {
         setActiveSession(pendingActivateSessionId);
       }
+      shouldFocusTextareaRef.current = true;
       setIsSending(false);
     }
   };

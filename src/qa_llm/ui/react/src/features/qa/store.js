@@ -114,15 +114,20 @@ export const useQaStore = create((set, get) => ({
       error: null,
     }),
   
-  fetchTestcasesBySession: async () => {
-    const sessionId = get().activeSessionId;
+  fetchTestcasesBySession: async (sessionId) => {
+    const targetSessionId = sessionId || get().activeSessionId;
 
-    if (!sessionId) return;
+    if (!targetSessionId) {
+      set({ testcases: [], status: "idle" });
+      return;
+    }
 
     try {
-      set({ status: "loading" });
+      set({ testcases: [], status: "loading" });
 
-      const res = await fetchTestcases(sessionId, "draft");
+      const res = await fetchTestcases(targetSessionId, "draft");
+
+      if (get().activeSessionId !== targetSessionId) return;
 
       set({
         testcases: res.testcases || [],
