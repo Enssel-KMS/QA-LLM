@@ -208,7 +208,8 @@ def testcase_node(state: QAState):
             testcase = testcase_generator.generate(
                 input_requirement,
                 scenario,
-                api_spec=api_spec_data
+                api_spec=api_spec_data,
+                num_predict=4096,
             )
 
             testcases.append(testcase)
@@ -336,7 +337,7 @@ def _generate_validated_testcase(input_requirement: str, scenario: Scenario, api
     validation_result = None
 
     for attempt in range(MAX_STREAM_RETRIES + 1):
-        testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data)
+        testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data, num_predict=4096)
         validation_result = validator.validate(testcase)
 
         if validation_result.get("valid", False):

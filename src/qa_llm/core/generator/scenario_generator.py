@@ -7,6 +7,7 @@ from qa_llm.core.schemas.domain.scenarios import Scenario
 
 
 REQUIRED_SCENARIO_FIELDS = ("title", "description", "test_perspective")
+MAX_SCENARIO_COUNT = 12
 
 
 class ScenarioGenerator:
@@ -132,6 +133,10 @@ class ScenarioGenerator:
             )
 
             scenarios.append(scenario)
+
+        if len(scenarios) > MAX_SCENARIO_COUNT:
+            print(f"scenarios truncated: {len(scenarios)} → {MAX_SCENARIO_COUNT}")
+            scenarios = scenarios[:MAX_SCENARIO_COUNT]
 
         return scenarios
 
