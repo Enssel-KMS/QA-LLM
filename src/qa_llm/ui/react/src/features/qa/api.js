@@ -67,23 +67,35 @@ export async function generateTestcaseStream(formData, onEvent) {
   const decoder = new TextDecoder();
   let buffer = "";
 
+  const handleLine = (line) => {
+    if (!line.startsWith("data: ")) return;
+
+    const jsonStr = line.slice(6).trim();
+    if (!jsonStr) return;
+
+    try {
+      onEvent(JSON.parse(jsonStr));
+    } catch (_) {}
+  };
+
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split("\n")) {
+          handleLine(line);
+        }
+      }
+      break;
+    }
 
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split("\n");
     buffer = lines.pop();
 
     for (const line of lines) {
-      if (line.startsWith("data: ")) {
-        const jsonStr = line.slice(6).trim();
-        if (jsonStr) {
-          try {
-            onEvent(JSON.parse(jsonStr));
-          } catch (_) {}
-        }
-      }
+      handleLine(line);
     }
   }
 }
