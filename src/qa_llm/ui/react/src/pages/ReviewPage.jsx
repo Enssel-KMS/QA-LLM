@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { useQaStore } from "../features/qa/store";
-import { updateReviewStatus, updateTestcase, deleteTestcase } from "../features/qa/api";
+import { updateReviewStatus, updateTestcase, deleteTestcase, fetchTestcases } from "../features/qa/api";
 
 
 
@@ -369,43 +369,13 @@ function TestCaseCard({ tc, globalIndex, onUpdate, onDelete }) {
 export default function ReviewPage() {
   const { isMobile } = useOutletContext();
   const {
-      testcases: storeTestcases,
-      setTestcases: setStoreTestcases,
       setReviewedTestcases,
-      fetchTestcasesBySession,
       activeSessionId,
     } = useQaStore();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (activeSessionId) {
-      fetchTestcasesBySession(activeSessionId);
-    }
-  }, [activeSessionId]);
-
-  const rawTestcases =
-    storeTestcases.length > 0
-      ? storeTestcases
-      : [];
-
-  const [testcases, setTestcases] = useState(() =>
-    rawTestcases.map((tc) => ({
-      ...tc,
-      req_id: tc.requirement_id,  
-      test_steps: (tc.test_steps || []).map(normalizeStep),
-    }))
-  );
-
-
-  useEffect(() => {
-      setTestcases(
-        storeTestcases.map((tc) => ({
-          ...tc,
-          req_id: tc.requirement_id,
-          test_steps: (tc.test_steps || []).map(normalizeStep),
-        }))
-      );
-  }, [storeTestcases]);
+  const [testcases, setTestcases] = useState([]);
+  const loadedSessionIdRef = useRef(null);
 
 
   // 요구사항별 그룹
@@ -422,6 +392,42 @@ export default function ReviewPage() {
   const reqIds = useMemo(() => Object.keys(reqGroups), [reqGroups]);
   const [selectedReq, setSelectedReq] = useState(null);
   const [checkedReqs, setCheckedReqs] = useState(() => new Set());
+
+  useEffect(() => {
+    const isSessionChanged = loadedSessionIdRef.current !== activeSessionId;
+    if (isSessionChanged) {
+      setTestcases([]);
+      loadedSessionIdRef.current = activeSessionId || null;
+    }
+    setSelectedReq(null);
+    setCheckedReqs(new Set());
+
+    let alive = true;
+
+    if (activeSessionId) {
+      fetchTestcases(activeSessionId)
+        .then((data) => {
+          if (!alive) return;
+
+          const rows = Array.isArray(data?.testcases) ? data.testcases : [];
+          loadedSessionIdRef.current = activeSessionId;
+          setTestcases(
+            rows.map((tc) => ({
+              ...tc,
+              req_id: tc.requirement_id,
+              test_steps: (tc.test_steps || []).map(normalizeStep),
+            }))
+          );
+        })
+        .catch(() => {
+          if (alive && isSessionChanged) setTestcases([]);
+        });
+    }
+
+    return () => {
+      alive = false;
+    };
+  }, [activeSessionId]);
 
   useEffect(() => {
     if (reqIds.length > 0 && (!selectedReq || !reqGroups[selectedReq])) {
@@ -456,7 +462,7 @@ export default function ReviewPage() {
     }
 
     setReviewedTestcases(selected);
-    setStoreTestcases(storeTestcases.filter((tc) => !selectedIds.has(tc.testcase_id)));
+    setTestcases((tcs) => tcs.filter((tc) => !selectedIds.has(tc.testcase_id)));
     setCheckedReqs(new Set());
     navigate("/export");
   };
