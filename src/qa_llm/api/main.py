@@ -201,13 +201,14 @@ async def upload_files(
                 file_chunks,
                 should_cancel=lambda: _is_document_deleted(session_id, document_id),
             )
+            embedded_chunks = [r["chunk"] for r in embedding_results]
             vectors = [r["embedding"] for r in embedding_results]
 
             _raise_if_document_deleted(session_id, document_id)
 
             await run_in_threadpool(
                 store.add,
-                file_chunks,
+                embedded_chunks,
                 vectors,
                 str(session_id),
             )
