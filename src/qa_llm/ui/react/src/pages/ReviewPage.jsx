@@ -405,7 +405,7 @@ export default function ReviewPage() {
     let alive = true;
 
     if (activeSessionId) {
-      fetchTestcases(activeSessionId)
+      fetchTestcases(activeSessionId, "draft")
         .then((data) => {
           if (!alive) return;
 

@@ -65,6 +65,7 @@ class QAState(TypedDict):
     validation_result: bool
     validation_results: Optional[List[dict]]
     retry_count: int
+    alignment_feedback: Optional[dict]
 
 
 
@@ -188,6 +189,7 @@ def testcase_node(state: QAState):
     input_requirement = state.get("summary") or state["requirement"]
 
     testcases = []
+    feedback_map = state.get("alignment_feedback") or {}
 
     with SessionLocal() as db:
 
@@ -199,23 +201,46 @@ def testcase_node(state: QAState):
                     state.get("source_chunk_ids", []),
                     [scenario],
                 )
-        
+
             scenario.api_id = api_id
 
             api_spec_data = _get_api_spec_data_by_id(db, api_id)
-
 
             testcase = testcase_generator.generate(
                 input_requirement,
                 scenario,
                 api_spec=api_spec_data,
                 num_predict=4096,
+                feedback=feedback_map.get(scenario.scenario_id),
             )
 
             testcases.append(testcase)
 
     return {"testcases": testcases}
 
+# ==========================================================
+# Alignment Feedback Builder
+# ==========================================================
+
+def _build_alignment_feedback(
+    alignment_issues: list,
+) -> str:
+
+    lines = []
+
+    for issue in alignment_issues:
+
+        llm_fb = issue.get("llm_feedback", "")
+
+        if llm_fb:
+            lines.append(llm_fb)
+
+        elif issue.get("message"):
+            lines.append(
+                f"- {issue['message']}"
+            )
+
+    return "\n".join(lines)
 
 # ==========================================================
 # VALIDATOR NODE
@@ -228,11 +253,23 @@ def validator_node(state: QAState):
     if not testcases:
         raise ValueError("No testcases found in state")
 
+    scenarios = state.get("scenarios", [])
+
+    scenario_map = {
+        s.scenario_id: s
+        for s in scenarios
+    }
+
     all_valid = True
+
     validation_results: list[dict] = []
 
+
     for tc in testcases:
-        result = validator.validate(tc)
+        result = validator.validate(
+            tc,
+            scenario=scenario_map.get(tc.scenario_id),
+        )
         validation_results.append(
             {
                 "testcase_id": tc.testcase_id,
@@ -240,6 +277,8 @@ def validator_node(state: QAState):
                 "steps_executable": result.get("steps_executable", False),
                 "input_valid": result.get("input_valid", False),
                 "status_valid": result.get("status_valid", False),
+                "alignment_valid": result.get("alignment_valid",True,),
+                "alignment_issues": result.get("alignment_issues",[],),
                 "score": result.get("score"),
                 "decision": result.get("decision", "FAIL"),
                 "issues": result.get("issues"),
@@ -250,10 +289,26 @@ def validator_node(state: QAState):
 
     current_retry = state.get("retry_count", 0)
 
+    alignment_feedback = {}
+
+    for tc, vr in zip(
+        testcases,
+        validation_results,
+    ):
+
+        if vr.get("alignment_issues"):
+
+            alignment_feedback[tc.scenario_id] = (
+                _build_alignment_feedback(
+                    vr["alignment_issues"]
+                )
+            )
+
     return {
         "validation_result": all_valid,
         "validation_results": validation_results,
         "retry_count": current_retry if all_valid else current_retry + 1,
+        "alignment_feedback": alignment_feedback,
     }
 
 
@@ -332,16 +387,28 @@ graph = builder.compile()
 MAX_STREAM_RETRIES = 2
 
 
-def _generate_validated_testcase(input_requirement: str, scenario: Scenario, api_spec_data: dict | None):
+def _generate_validated_testcase(
+    input_requirement: str,
+    scenario: Scenario,
+    api_spec_data: dict | None,
+    feedback: str | None = None,
+):
     testcase = None
     validation_result = None
 
     for attempt in range(MAX_STREAM_RETRIES + 1):
-        testcase = testcase_generator.generate(input_requirement, scenario, api_spec=api_spec_data, num_predict=4096)
-        validation_result = validator.validate(testcase)
+        testcase = testcase_generator.generate(
+            input_requirement, scenario,
+            api_spec=api_spec_data, num_predict=4096,
+            feedback=feedback,
+        )
+        validation_result = validator.validate(testcase, scenario=scenario)
 
         if validation_result.get("valid", False):
             break
+
+        if validation_result.get("alignment_issues"):
+            feedback = _build_alignment_feedback(validation_result["alignment_issues"])
 
     return testcase, validation_result
 
@@ -389,15 +456,14 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
         testcases = []
         validation_results = []
         has_warning = False
+        feedback_map: dict = {}
 
-
-        with SessionLocal() as db:   
+        with SessionLocal() as db:
 
             for scenario in scenarios:
                 testcase = None
                 validation_result = None
 
-        
                 api_id = _resolve_api_id(
                     db,
                     UUID(session_id),
@@ -416,10 +482,16 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
                     input_requirement,
                     scenario,
                     api_spec_data,
+                    feedback_map.get(scenario.scenario_id),
                 )
-            
+
                 if not validation_result.get("valid", False):
                     has_warning = True
+
+                if validation_result.get("alignment_issues"):
+                    feedback_map[scenario.scenario_id] = _build_alignment_feedback(
+                        validation_result["alignment_issues"]
+                    )
 
                 testcases.append(testcase)
 
@@ -430,6 +502,8 @@ async def stream_generate(session_id: str, requirement: str, requirement_id: str
                         "steps_executable": validation_result.get("steps_executable", False),
                         "input_valid": validation_result.get("input_valid", False),
                         "status_valid": validation_result.get("status_valid", False),
+                        "alignment_valid": validation_result.get("alignment_valid", True),
+                        "alignment_issues": validation_result.get("alignment_issues", []),
                         "score": validation_result.get("score"),
                         "decision": validation_result.get("decision", "FAIL"),
                         "issues": validation_result.get("issues"),
