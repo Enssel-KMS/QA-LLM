@@ -4,8 +4,6 @@ import os
 from typing import List, Dict, Any
 
 from rank_bm25 import BM25Okapi
-from typing import List
-
 from qa_llm.rag.embedding import Embedder
 from qa_llm.rag.vector_store import VectorStore
 from sentence_transformers import CrossEncoder
@@ -31,14 +29,11 @@ class Retriever:
         self.embedder = embedder
         self.sim_threshold = sim_threshold
         self.retrieval_k_multiplier = retrieval_k_multiplier
-        self.bm25 = None
-        self.bm25_chunks: List[Dict[str, Any]] = []
         self.cross_encoder = CrossEncoder(reranker_model_path)
 
-    def build_bm25(self, chunks: List[Dict[str, Any]]):
-        self.bm25_chunks = chunks
+    def build_bm25(self, chunks: List[Dict[str, Any]]) -> BM25Okapi:
         corpus = [c["text"].split() for c in chunks]
-        self.bm25 = BM25Okapi(corpus)
+        return BM25Okapi(corpus)
 
 
     def _search_with_session(self, query: str, session_id: str, top_k: int):
@@ -102,17 +97,23 @@ class Retriever:
         if not chunks:
             return []
 
-        self.build_bm25(chunks)
+        bm25 = self.build_bm25(chunks)
 
-        results = self._hybrid_search(query, top_k)
+        results = self._hybrid_search(query, top_k, chunks, bm25)
 
         return results
 
 
-    def _hybrid_search(self, query: str, top_k: int) -> List[Dict[str, Any]]:
+    def _hybrid_search(
+        self,
+        query: str,
+        top_k: int,
+        chunks: List[Dict[str, Any]],
+        bm25: BM25Okapi,
+    ) -> List[Dict[str, Any]]:
         fetch_k = max(top_k * self.retrieval_k_multiplier, 5)
 
-        bm25_results = self._bm25_search(query, fetch_k)
+        bm25_results = self._bm25_search(query, fetch_k, chunks, bm25)
 
 
         vector_results = [
@@ -122,7 +123,7 @@ class Retriever:
                 "score": c["vector_score"],
                 "metadata": c["metadata"]
             }
-            for c in self.bm25_chunks
+            for c in chunks
         ]
 
 
@@ -137,8 +138,14 @@ class Retriever:
 
 
 
-    def _bm25_search(self, query: str, top_k: int) -> List[Dict[str, Any]]:
-        bm25_scores = self.bm25.get_scores(query.split())
+    def _bm25_search(
+        self,
+        query: str,
+        top_k: int,
+        chunks: List[Dict[str, Any]],
+        bm25: BM25Okapi,
+    ) -> List[Dict[str, Any]]:
+        bm25_scores = bm25.get_scores(query.split())
 
         indexed = sorted(
             enumerate(bm25_scores),
@@ -147,7 +154,7 @@ class Retriever:
 
         results = []
         for rank, (idx, raw_score) in enumerate(indexed):
-            chunk = self.bm25_chunks[idx]
+            chunk = chunks[idx]
             text = chunk.get("text", "")
 
             if not text or len(text.strip()) < 40:
