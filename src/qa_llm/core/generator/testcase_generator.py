@@ -38,6 +38,7 @@ class TestCaseGenerator:
         api_spec: dict | None = None,
         timeout: int = 120,
         num_predict: int | None = None,
+        feedback: str | None = None,
     ) -> TestCase:
         # 프롬프트에 시나리오 정보를 주입
         scenario_text = f"""
@@ -69,6 +70,18 @@ class TestCaseGenerator:
             .replace("{scenario}", scenario_text)
             .replace("{api_spec_context}", api_spec_context)
         )
+
+        if feedback:
+
+            correction_block = (
+                "[이전 생성에서 발견된 정합성 오류 "
+                "- 반드시 수정하십시오]\n"
+                f"{feedback}\n"
+                "위 오류를 수정하여 "
+                "아래 규칙에 따라 다시 생성하십시오.\n\n"
+            )
+
+            prompt = correction_block + prompt
 
         response = self.client.generate(
             prompt,

@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from qa_llm.core.generator.scenario_generator import ScenarioGenerator
 from qa_llm.core.generator.testcase_generator import TestCaseGenerator
+from qa_llm.core.validator.testcase_validator import TestCaseValidator
 from qa_llm.core.llm.singleton import llm_client
 
 # ================================
@@ -399,13 +400,55 @@ def evaluate_testcase(tc) -> dict:
 
 scenario_generator = ScenarioGenerator()
 testcase_generator = TestCaseGenerator()
+validator = TestCaseValidator()
+
+MAX_RETRIES = 2
 
 
-def generate_testcases(req: dict) -> list:
+def _build_alignment_feedback(alignment_issues: list) -> str:
+    lines = []
+    for issue in alignment_issues:
+        llm_fb = issue.get("llm_feedback", "")
+        if llm_fb:
+            lines.append(llm_fb)
+        elif issue.get("message"):
+            lines.append(f"- {issue['message']}")
+    return "\n".join(lines)
+
+
+def generate_testcases(req: dict) -> list[dict]:
     scenarios = scenario_generator.generate(req["requirement"], req["id"])
     if not scenarios:
         return []
-    return [testcase_generator.generate(req["requirement"], s) for s in scenarios]
+
+    results = []
+    for scenario in scenarios:
+        feedback = None
+        testcase = None
+        validation = {}
+        attempts = 0
+
+        for attempt in range(MAX_RETRIES + 1):
+            attempts = attempt + 1
+            testcase = testcase_generator.generate(
+                req["requirement"], scenario, feedback=feedback
+            )
+            validation = validator.validate(testcase, scenario=scenario)
+
+            if validation.get("valid"):
+                break
+
+            if validation.get("alignment_issues"):
+                feedback = _build_alignment_feedback(validation["alignment_issues"])
+
+        results.append({
+            "testcase": testcase,
+            "attempts": attempts,
+            "validator_alignment_valid": validation.get("alignment_valid", True),
+            "validator_alignment_issues": validation.get("alignment_issues", []),
+        })
+
+    return results
 
 
 # ================================
@@ -436,6 +479,12 @@ def print_tc_result(r: dict) -> None:
     print(f"  │    Causal Link          {_bar(r['causal_link'])}")
     if r["alignment"] < 0.5:
         print(f"  │    ⚠ Alignment < 0.5 → Final Score 0점 처리")
+    print(f"  │")
+    va_label = "PASS" if r.get("validator_alignment_valid", True) else "FAIL"
+    print(f"  │  [Validator Alignment]  {va_label}")
+    attempts = r.get("attempts", 1)
+    if attempts > 1:
+        print(f"  │  [재생성 횟수]          {attempts - 1}회 (총 {attempts}회 시도)")
     print(f"  │")
     print(f"  └─ Final Score            {_bar(r['final_score'])}  → {r['grade']}")
 
@@ -473,8 +522,11 @@ for req in REQUIREMENTS:
     print(f"  생성된 테스트케이스: {len(testcases)}개\n")
 
     req_results = []
-    for tc in testcases:
+    for item in testcases:
+        tc = item["testcase"]
         r = evaluate_testcase(tc)
+        r["attempts"] = item["attempts"]
+        r["validator_alignment_valid"] = item["validator_alignment_valid"]
         req_results.append(r)
         print_tc_result(r)
         print()
@@ -530,10 +582,14 @@ if all_results:
     medium = sum(1 for r in all_results if QUALITY_THRESHOLDS["Medium"] <= r["final_score"] < QUALITY_THRESHOLDS["High"])
     low    = sum(1 for r in all_results if r["final_score"] < QUALITY_THRESHOLDS["Medium"])
     gated  = sum(1 for r in all_results if r["alignment"] < 0.5)
+    va_fail = sum(1 for r in all_results if not r.get("validator_alignment_valid", True))
+    retried = sum(1 for r in all_results if r.get("attempts", 1) > 1)
 
-    print(f"  총 테스트케이스     : {n}개")
-    print(f"  등급 분포           : High {high}개 / Medium {medium}개 / Low {low}개")
-    print(f"  Alignment 게이트 탈락: {gated}개 (alignment < 0.5 → 0점)")
+    print(f"  총 테스트케이스       : {n}개")
+    print(f"  등급 분포             : High {high}개 / Medium {medium}개 / Low {low}개")
+    print(f"  Alignment 게이트 탈락 : {gated}개 (LLM 평가 alignment < 0.5 → 0점)")
+    print(f"  Validator Align 실패  : {va_fail}개 (재생성 후 최종 실패)")
+    print(f"  재생성 발생           : {retried}개 (alignment 오류로 1회 이상 재시도)")
     print()
 
     print(f"  ┌─────────────────────────────────────────────────────────┐")
