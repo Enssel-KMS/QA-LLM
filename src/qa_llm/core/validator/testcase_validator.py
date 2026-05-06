@@ -177,7 +177,13 @@ class TestCaseValidator:
                     idx += 1
 
             if data is None:
-                return True, []
+                return False, [
+                    {
+                        "field": "alignment",
+                        "severity": "HIGH",
+                        "message": "Alignment validation skipped: LLM response could not be parsed as JSON.",
+                    }
+                ]
 
             score_ss = max(0.0, min(1.0, float(
                 data.get("scenario_steps", 1.0)
@@ -260,8 +266,11 @@ class TestCaseValidator:
             return len(issues) == 0, issues
 
         except Exception as e:
-
             print(f"[WARN] Alignment validation failed: {e}")
-
-
-            return True, []    
+            return False, [
+                {
+                    "field": "alignment",
+                    "severity": "HIGH",
+                    "message": f"Alignment validation skipped: LLM call failed ({type(e).__name__}).",
+                }
+            ]
