@@ -113,16 +113,6 @@ def rag_node(state: QAState):
         for c in chunks
     }
 
-    chunks_for_bm25 = [
-        {
-            "id": str(c.chunk_id),
-            "text": c.chunk_text,
-            "metadata": {},
-        }
-        for c in chunks
-    ]
-    retriever.build_bm25(chunks_for_bm25)
-
     retrieved_docs = retriever.search(
         state["requirement"],
         session_id=session_id,
